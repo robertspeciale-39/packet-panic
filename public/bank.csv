@@ -1,0 +1,11 @@
+prompt,answers
+Name a category of malware.,Virus|Worm|Trojan/Trojan horse|Ransomware|Spyware|Adware|Rootkit|Keylogger|Bot|Scareware|Cryptominer|Backdoor|Logic bomb|Fileless malware
+Name an authentication method or credential.,Password|PIN|Fingerprint|Face recognition/Facial recognition/Face ID|Iris scan|Security key/Hardware key|Passkey|SMS code/SMS|Authenticator app/TOTP|Smart card|Push notification|Voice recognition|One-time password/OTP
+Name a network protocol by abbreviation.,HTTP|HTTPS|FTP|SFTP|SMTP|IMAP|POP3|SSH|DNS|DHCP|ARP|TCP|UDP|IP|ICMP|SNMP|NTP|TLS|RDP|SMB|BGP|OSPF|Telnet|LDAP|IPv6|IPv4|SCP|FTPS
+Name a device found on an enterprise network.,Router|Switch|Firewall|Access point/AP/WAP/Wireless access point|Modem|Server|Workstation/Desktop|Laptop|Printer|NAS|Hub|Bridge|Repeater|IDS|IPS|Load balancer|Gateway|Proxy/Proxy server|IP camera|Phone/VoIP phone
+Name a social engineering technique.,Phishing|Vishing|Smishing|Spear phishing|Whaling|Pretexting|Baiting|Tailgating|Piggybacking|Shoulder surfing|Dumpster diving|Quid pro quo|Impersonation|Scareware|Watering hole|MFA fatigue|Quishing
+Name a control that helps secure a laptop.,Encryption/Disk encryption/Full disk encryption|Firewall|Antivirus/Anti-virus|EDR|MFA/Multi-factor authentication/Multifactor authentication|Updates/Patching|Screen lock/Auto lock|Password|Secure boot|TPM|Cable lock|Backup/Backups|Least privilege|VPN|Application allowlisting/Allowlisting
+Name one of the seven OSI layers.,Physical|Data link/Datalink|Network|Transport|Session|Presentation|Application
+Name a network diagnostic utility.,Ping|Tracert/Traceroute|Ipconfig|Ifconfig|Netstat|Nslookup|Dig|Arp|Route|IP|SS|Pathping|Host|MTR|Tcpdump|Wireshark|Curl|Test-NetConnection
+Name a physical security control.,Lock|Fence/Fencing|Camera/CCTV/Security camera|Guard/Security guard|Badge/ID badge|Bollard|Mantrap/Access control vestibule|Turnstile|Alarm|Motion sensor|Lighting|Gate|Keypad|Biometric scanner|Door|Safe|Cable lock|Badge reader
+"Name a security acronym, from tools to policies.",CIA|MFA|2FA|SSO|IAM|AAA|RBAC|ABAC|ACL|VPN|IDS|IPS|SIEM|SOAR|EDR|XDR|DLP|WAF|SOC|CISO|PKI|TLS|AES|RSA|MDM|NAC|AUP|BCP|DRP|RTO|RPO|CVE|CVSS|NIST|GDPR|HIPAA|FERPA|GRC|PAM|ZTNA|HIDS|NIDS

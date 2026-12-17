@@ -1,0 +1,99 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Packet Panic • Cyber arcade</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f8f6ff;background:radial-gradient(ellipse at 78% 18%,#32206088,transparent 53%),linear-gradient(#8787fa09 1px,transparent 1px),linear-gradient(90deg,#8787fa09 1px,transparent 1px),#0d0d20;background-size:auto,36px 36px,36px 36px,auto;min-height:100vh;font:17px/1.5 system-ui}
+main,nav{max-width:1040px;padding:22px;margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{border-bottom:1px solid #39354e}b,label,small,nav,h3{font:bold 14px/1.5 Consolas,monospace;letter-spacing:1.5px;text-transform:uppercase;color:#77ffe2}small{color:#c8c3e6;font-size:12px}h1,h2{font:1000 clamp(34px,5vw,64px)/1.05 Arial;letter-spacing:-.04em;margin:16px 0;overflow-wrap:anywhere}h1{font-size:clamp(58px,9vw,110px);font-style:italic;line-height:.85;text-shadow:0 6px #6f47cf}em{color:#7dffe0}p{color:#c6c4df;max-width:620px}section{background:#19192ff5;border:1px solid #403d60;border-radius:22px;padding:clamp(16px,3vw,32px);margin:14px 0;box-shadow:0 8px #08081760}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:38px;align-items:center;margin-top:6vh}
+input,button,select{font:inherit;font-weight:700;color:inherit;border-radius:11px;padding:14px;width:100%;margin:7px 0 15px;border:1px solid #534f75;background:#101024;min-width:0}
+button{background:#79ffdf;color:#101426;border:0;cursor:pointer;box-shadow:0 5px #289c90}button:hover{filter:brightness(1.1);transform:translateY(-1px)}button:disabled{opacity:.5;cursor:default}.alt{background:#ad99ff;box-shadow:0 5px #7358c5}a{color:#bbadff;cursor:pointer;text-decoration:underline}nav a{font-size:13px}hr{border:0;border-top:1px solid #403d60;margin:18px 0}
+#msg{color:#ffd26f;font-weight:bold;min-height:34px}span{display:inline-block;background:#2f2b50;padding:7px 12px;border-radius:9px;margin:4px;overflow-wrap:anywhere;max-width:100%}.mine{outline:2px solid #79ffdf}.dim{opacity:.65}.code{font:bold clamp(46px,8vw,98px) monospace;letter-spacing:.08em;color:#79ffdf}progress{width:100%;accent-color:#79ffdf}strong{color:#ffd26f}svg{width:132px;filter:drop-shadow(0 0 23px #8257ff66);animation:float 3s ease-in-out infinite}@keyframes float{50%{transform:translateY(-7px)}}@media(max-width:740px){.grid{display:block;margin-top:0}svg{width:80px;float:right}main{padding:16px}nav{padding:14px}h1{font-size:13vw}.code{font-size:11vw}}@media(prefers-reduced-motion:reduce){svg{animation:none}}
+</style>
+<nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
+<script>
+const $=id=>document.getElementById(id), app=$('app'), say=s=>$('msg').textContent=s, esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let room=JSON.parse(sessionStorage.pp||'null'),deck,stamp='',deadline=0,busy=false,queued=false
+$('home').onclick=e=>{if(room&&!confirm('Leave this room and forget this session?'))e.preventDefault();else sessionStorage.removeItem('pp')}
+function landing(){
+app.innerHTML=`<div class=grid><div>
+<svg viewBox="0 0 36 28" aria-hidden=true><path fill="#b198ff" d="M8 6h8V3h-2V0h6v3h-2v3h9v3h3v4h3v9h-4v3h-5v3h-4v-3h-7v3H9v-3H5v-3H2v-9h3V9h3z"/><rect x="6" y="11" width="23" height="10" rx="3" fill="#15122e"/><path stroke="#78ffe2" stroke-width="2" fill="none" d="m9 14 3 2-3 2m6 0h4m3-3h4"/><path fill="#ffcf66" d="M31 1h2v2h2v2h-2v2h-2V5h-2V3h2zM0 5h3v3H0z"/></svg>
+<h1>PACKET<br><em>PANIC!</em></h1><p>Race the clock. Type every answer you know. The more unusual your picks, the better.</p>
+<b>Solo find</b> &nbsp; 150 pts<br><b>Collision</b> &nbsp; Split 100 pts</div>
+<section><h2 style="font-size:32px">Join the crew</h2><form id=join><label for=code>Room code</label><input id=code inputmode=numeric maxlength=6 placeholder="6 digits" required><label for=name>Call sign</label><input id=name maxlength=18 placeholder="Use a nickname" required autocomplete=off><button>Join room →</button></form><hr><button class=alt onclick="setup()">Host a game</button></section></div>`
+$('code').value=new URLSearchParams(location.search).get('room')||''
+$('join').onsubmit=e=>{e.preventDefault();send('join',{code:$('code').value.trim(),name:$('name').value.trim()})}
+}
+function parse(text){
+let rows=[],row=[],field='',quote=false
+text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')+'\n'
+for(let i=0;i<text.length;i++){
+let c=text[i]
+if(c==='"'){if(quote&&text[i+1]==='"'){field+='"';i++}else quote=!quote}
+else if(!quote&&(c===','||c==='\n')){row.push(field.trim());field='';if(c==='\n'){if(row.some(Boolean))rows.push(row);row=[]}}
+else field+=c
+}
+if(quote||rows.shift()?.join(',').toLowerCase()!=='prompt,answers'||!rows.length||rows.length>40)throw Error('Use the template headers and 1–40 prompts. Check quotation marks.')
+return rows.map(([prompt,list,...extra],i)=>{
+if(extra.length||!prompt||!list)throw Error('Check both columns in row '+(i+2))
+const answers=list.split('|').map(s=>s.split('/').map(x=>x.trim()))
+let all=answers.flat().map(x=>x.toLowerCase().replace(/\s+/g,' '))
+if(answers.length<2||all.includes('')||new Set(all).size!==all.length)throw Error('Check empty or duplicate answers in row '+(i+2))
+return {prompt,answers}
+})
+}
+function load(text){
+deck=null;$('create').disabled=true;$('preview').textContent=''
+try{deck=parse(text);$('preview').textContent=deck.length+' prompts • '+deck.reduce((n,q)=>n+q.answers.length,0)+' answers';$('rounds').max=deck.length;$('rounds').value=Math.min(deck.length,5);$('create').disabled=false;say('')}catch(e){say(e.message)}
+}
+async function setup(){
+say('');app.innerHTML=`<section><b>Host console</b><h2>Build your match</h2><p>Use the starter bank or replace it with a CSV. Separate answers with | and alternate spellings with /.</p><a href="/bank.csv" download>Download starter CSV</a><input aria-label="Custom question bank" type=file id=file accept=".csv"><b id=preview></b><hr>
+<label>Rounds<input id=rounds type=number min=1></label><label>Round timer<select id=time><option>30</option><option>45</option><option selected>60</option><option>90</option></select></label><label>Order<select id=order><option>Shuffle</option><option>In file order</option></select></label><button id=create disabled>Create room →</button></section>`
+$('file').onchange=async e=>{let f=e.target.files[0];if(f)load(await f.text())}
+$('create').onclick=()=>{
+let d=deck.slice(),n=+$('rounds').value
+if(!Number.isInteger(n)||n<1||n>d.length)return say('Choose between 1 and '+d.length+' rounds.')
+if(!$('order').selectedIndex)for(let i=d.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+send('create',{deck:d.slice(0,n),seconds:+$('time').value})
+}
+try{let csv=await(await fetch('/bank.csv')).text();if(!$('file').files.length)load(csv)}catch{say('Upload a CSV to continue.')}
+}
+function render(r){
+let live=r.phase==='live',lobby=r.phase==='lobby',final=r.phase==='final',review=r.phase==='review',host=r.host
+let key=r.phase+r.round
+if(key!==stamp){
+stamp=key;say('')
+app.innerHTML=`<div class=row><b>${host?'Host':esc(r.name)} • Room ${r.code}</b><small>${lobby?r.total+' rounds • '+r.seconds+'s':'Round '+r.round+' / '+r.total}</small></div>
+${lobby?`<section><b>Join at ${esc(location.host)}</b><div class=code>${r.code}</div><p>${host?'Project this code. Start when everyone is in.':'You’re in! Wait for the host to start.'}</p>Type one term at a time. A unique answer earns 150 points. Shared answers split 100 points, rounded down.</section>`:final?'<b>Mission complete</b><h2 id=winner></h2>':`<h2>${esc(r.prompt)}</h2>`}
+${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
+${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=found></div>`}`:''}
+${host&&!final?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
+<div class=grid style="margin-top:0;align-items:start"><section><b id=heading></b><div id=scores></div></section>
+${review?`<section><b>Packet report</b><p>Numbers show how many players found each answer. Outlined answers are yours.</p>${r.results.map(x=>`<span class="${x.mine?'mine ':''}${x.count?'':'dim'}">${esc(x.word)} · <strong>${x.count||'missed'}</strong></span>`).join('')}</section>`:''}</div>
+${final?'<button onclick="sessionStorage.removeItem(\'pp\');location.href=\'/\'">Play again</button>':''}`
+if($('advance'))$('advance').onclick=()=>send(live?'end':'next')
+if($('guess')){$('guess').onsubmit=e=>{e.preventDefault();send('guess',{answer:$('answer').value})};$('answer').focus()}
+}
+if($('advance'))$('advance').disabled=!r.players.length
+if(final)$('winner').textContent=r.players.filter(x=>x.score===r.players[0].score).map(x=>x.name).join(' + ')+' • '+r.players[0].score+' pts'
+$('heading').textContent=lobby?'Connected • '+r.players.length+'/40':live?'Packets captured':'Leaderboard'
+$('scores').innerHTML=r.players.map(p=>`<div class=row style="padding:9px 0;border-bottom:1px solid #403d60">${esc(p.name)}<strong>${lobby?'Ready':live?p.n:(review?'+'+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
+if($('found'))$('found').innerHTML=r.found.map(x=>'<span>'+esc(x)+'</span>').join('')
+if($('feedback')&&r.message)$('feedback').textContent=r.message
+tick()
+}
+function tick(){if($('clock')){let t=Math.max(0,(deadline-Date.now())/1000);$('clock').textContent=Math.ceil(t)+'s';$('bar').value=t;$('guess')?.querySelector('button').toggleAttribute('disabled',!t)}}
+async function send(action,data={}){
+if(busy){if(action!=='poll')queued={action,data,stamp};return}
+busy=true
+try{
+const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...room,action,...data}),signal:AbortSignal.timeout(10000)})
+const r=await res.json()
+if(r.error)throw Error(r.error)
+room={code:r.code,id:r.id,round:r.round};sessionStorage.pp=JSON.stringify(room)
+deadline=Date.now()+r.left
+say('');render(r)
+if(action==='guess'&&$('answer')){if($('answer').value===data.answer)$('answer').value='';$('answer').focus()}
+}catch(e){say(e.message)}
+finally{busy=false;if(queued){let q=queued;queued=false;if(q.stamp===stamp)send(q.action,q.data)}}
+}
+if(room)send('poll');else landing()
+setInterval(tick,150);setInterval(()=>{if(room&&!stamp.startsWith('final')&&!document.hidden)send('poll')},2200)
+</script></html>
