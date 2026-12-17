@@ -6,6 +6,31 @@ main,nav{max-width:1040px;padding:22px;margin:auto}nav,.row{display:flex;align-i
 input,button,select{font:inherit;font-weight:700;color:inherit;border-radius:11px;padding:14px;width:100%;margin:7px 0 15px;border:1px solid #534f75;background:#101024;min-width:0}
 button{background:#79ffdf;color:#101426;border:0;cursor:pointer;box-shadow:0 5px #289c90}button:hover{filter:brightness(1.1);transform:translateY(-1px)}button:disabled{opacity:.5;cursor:default}.alt{background:#ad99ff;box-shadow:0 5px #7358c5}a{color:#bbadff;cursor:pointer;text-decoration:underline}nav a{font-size:13px}hr{border:0;border-top:1px solid #403d60;margin:18px 0}
 #msg{color:#ffd26f;font-weight:bold;min-height:34px}span{display:inline-block;background:#2f2b50;padding:7px 12px;border-radius:9px;margin:4px;overflow-wrap:anywhere;max-width:100%}.mine{outline:2px solid #79ffdf}.dim{opacity:.65}.code{font:bold clamp(46px,8vw,98px) monospace;letter-spacing:.08em;color:#79ffdf}progress{width:100%;accent-color:#79ffdf}strong{color:#ffd26f}svg{width:132px;filter:drop-shadow(0 0 23px #8257ff66);animation:float 3s ease-in-out infinite}@keyframes float{50%{transform:translateY(-7px)}}@media(max-width:740px){.grid{display:block;margin-top:0}svg{width:80px;float:right}main{padding:16px}nav{padding:14px}h1{font-size:13vw}.code{font-size:11vw}}@media(prefers-reduced-motion:reduce){svg{animation:none}}
+
+body{background:#060c21;font-family:Consolas,'Courier New',monospace}
+body:before{content:'';position:fixed;inset:0;background:url('/hideout.png') center/100% 100% no-repeat;image-rendering:pixelated;z-index:-2}
+body:not(:has(#join)):after{content:'';position:fixed;inset:0;background:#030621bc;z-index:-1}
+nav{background:#060a20e8;padding:10px 18px}
+body:has(#join) nav{display:none}
+body:has(#join) main{padding-top:17vh}
+.grid:has(#join){display:block;text-align:center;margin:0 auto}
+h1{margin:0 auto;width:min(62vw,830px)}
+h1 svg{width:100%;display:block;animation:none;float:none;filter:drop-shadow(0 5px 0 #05021c)}
+h1+p{margin:16px auto 22px;color:white;font-weight:bold;text-shadow:2px 2px #050520,0 0 6px #050520}
+section{background:#0b1029f7;border:3px solid #8267dd;box-shadow:0 0 0 4px #090723,0 8px 0 4px #221344,inset 0 0 0 3px #211b49;border-radius:0}
+section:has(#join){margin:auto;max-width:480px;padding:20px 24px}
+#join{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left}
+#join label{min-width:0}#join button{grid-column:1/-1}
+input,select,button,span{border-radius:0}input,select{border:2px solid #504f84;background:#06091e;color:white;padding:11px}
+button{padding:11px;font-weight:900;text-transform:uppercase;letter-spacing:1.5px;border-top:3px solid #ffffff77}
+#join input{margin-bottom:0;font: bold 17px monospace}
+section:has(#join) button{margin:0 0 15px}
+section:has(#join) hr{display:none}
+footer{font-size:14px;color:#c2c1e8;padding-top:5px}
+#msg:not(:empty){background:#090a20;padding:10px;text-align:center}
+@media(max-aspect-ratio:1/1){body:before{background-size:auto 100%;background-position:88% center}h1{width:90vw}body:has(#join) main{padding-top:12vh}}
+@media(max-width:540px){section:has(#join){padding:16px}#join{display:block}#join input{margin-bottom:14px}footer{font-size:12px}h1+p{font-size:15px}}
+@media(max-height:640px){body:has(#join) main{padding-top:13vh}h1{max-width:550px}}
 </style>
 <nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
 <script>
@@ -14,10 +39,7 @@ let room=JSON.parse(sessionStorage.pp||'null'),deck,stamp='',deadline=0,busy=fal
 $('home').onclick=e=>{if(room&&!confirm('Leave this room and forget this session?'))e.preventDefault();else sessionStorage.removeItem('pp')}
 function landing(){
 app.innerHTML=`<div class=grid><div>
-<svg viewBox="0 0 36 28" aria-hidden=true><path fill="#b198ff" d="M8 6h8V3h-2V0h6v3h-2v3h9v3h3v4h3v9h-4v3h-5v3h-4v-3h-7v3H9v-3H5v-3H2v-9h3V9h3z"/><rect x="6" y="11" width="23" height="10" rx="3" fill="#15122e"/><path stroke="#78ffe2" stroke-width="2" fill="none" d="m9 14 3 2-3 2m6 0h4m3-3h4"/><path fill="#ffcf66" d="M31 1h2v2h2v2h-2v2h-2V5h-2V3h2zM0 5h3v3H0z"/></svg>
-<h1>PACKET<br><em>PANIC!</em></h1><p>Race the clock. Type every answer you know. The more unusual your picks, the better.</p>
-<b>Solo find</b> &nbsp; 150 pts<br><b>Collision</b> &nbsp; Split 100 pts</div>
-<section><h2 style="font-size:32px">Join the crew</h2><form id=join><label for=code>Room code</label><input id=code inputmode=numeric maxlength=6 placeholder="6 digits" required><label for=name>Call sign</label><input id=name maxlength=18 placeholder="Use a nickname" required autocomplete=off><button>Join room →</button></form><hr><button class=alt onclick="setup()">Host a game</button></section></div>`
+<h1 aria-label="Packet Panic!"><svg viewBox="0 0 76 9" shape-rendering="crispEdges"><defs><linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".49" stop-color="#baffff"/><stop offset=".5" stop-color="#46ffdc"/><stop offset="1" stop-color="#05bde1"/></linearGradient><path id="type" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM6 2h1v1h-1zM10 2h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM6 6h1v1h-1zM10 6h1v1h-1zM13 0h1v1h-1zM14 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM12 1h1v1h-1zM12 2h1v1h-1zM12 3h1v1h-1zM12 4h1v1h-1zM12 5h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM18 0h1v1h-1zM22 0h1v1h-1zM18 1h1v1h-1zM21 1h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM18 3h1v1h-1zM19 3h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM18 5h1v1h-1zM21 5h1v1h-1zM18 6h1v1h-1zM22 6h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM24 1h1v1h-1zM24 2h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM27 3h1v1h-1zM24 4h1v1h-1zM24 5h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM30 0h1v1h-1zM31 0h1v1h-1zM32 0h1v1h-1zM33 0h1v1h-1zM34 0h1v1h-1zM32 1h1v1h-1zM32 2h1v1h-1zM32 3h1v1h-1zM32 4h1v1h-1zM32 5h1v1h-1zM32 6h1v1h-1zM42 0h1v1h-1zM43 0h1v1h-1zM44 0h1v1h-1zM45 0h1v1h-1zM42 1h1v1h-1zM46 1h1v1h-1zM42 2h1v1h-1zM46 2h1v1h-1zM42 3h1v1h-1zM43 3h1v1h-1zM44 3h1v1h-1zM45 3h1v1h-1zM42 4h1v1h-1zM42 5h1v1h-1zM42 6h1v1h-1zM49 0h1v1h-1zM50 0h1v1h-1zM51 0h1v1h-1zM48 1h1v1h-1zM52 1h1v1h-1zM48 2h1v1h-1zM52 2h1v1h-1zM48 3h1v1h-1zM49 3h1v1h-1zM50 3h1v1h-1zM51 3h1v1h-1zM52 3h1v1h-1zM48 4h1v1h-1zM52 4h1v1h-1zM48 5h1v1h-1zM52 5h1v1h-1zM48 6h1v1h-1zM52 6h1v1h-1zM54 0h1v1h-1zM58 0h1v1h-1zM54 1h1v1h-1zM55 1h1v1h-1zM58 1h1v1h-1zM54 2h1v1h-1zM55 2h1v1h-1zM58 2h1v1h-1zM54 3h1v1h-1zM56 3h1v1h-1zM58 3h1v1h-1zM54 4h1v1h-1zM57 4h1v1h-1zM58 4h1v1h-1zM54 5h1v1h-1zM57 5h1v1h-1zM58 5h1v1h-1zM54 6h1v1h-1zM58 6h1v1h-1zM60 0h1v1h-1zM61 0h1v1h-1zM62 0h1v1h-1zM63 0h1v1h-1zM64 0h1v1h-1zM62 1h1v1h-1zM62 2h1v1h-1zM62 3h1v1h-1zM62 4h1v1h-1zM62 5h1v1h-1zM60 6h1v1h-1zM61 6h1v1h-1zM62 6h1v1h-1zM63 6h1v1h-1zM64 6h1v1h-1zM67 0h1v1h-1zM68 0h1v1h-1zM69 0h1v1h-1zM70 0h1v1h-1zM66 1h1v1h-1zM66 2h1v1h-1zM66 3h1v1h-1zM66 4h1v1h-1zM66 5h1v1h-1zM67 6h1v1h-1zM68 6h1v1h-1zM69 6h1v1h-1zM70 6h1v1h-1zM74 0h1v1h-1zM74 1h1v1h-1zM74 2h1v1h-1zM74 3h1v1h-1zM74 4h1v1h-1zM74 6h1v1h-1z"/></defs><use href="#type" y=".8" fill="#420b7b"/><use href="#type" y=".42" fill="#9750f8"/><use href="#type" fill="url(#ice)"/></svg></h1><p>Type every answer you know before time runs out.</p></div><section><form id=join><label>Room code<input id=code inputmode=numeric maxlength=6 placeholder="6 digits" required></label><label>Call sign<input id=name maxlength=18 placeholder="Use a nickname" required autocomplete=off></label><button>Join room →</button></form><hr><button class=alt onclick="setup()">Host a game</button><footer>Solo find <strong>150 pts</strong> &nbsp; / &nbsp; Collision <strong>split 100</strong></footer></section></div>`
 $('code').value=new URLSearchParams(location.search).get('room')||''
 $('join').onsubmit=e=>{e.preventDefault();send('join',{code:$('code').value.trim(),name:$('name').value.trim()})}
 }
