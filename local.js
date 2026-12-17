@@ -9,8 +9,8 @@ require('http').createServer(async(req,res)=>{
  try{req.body=JSON.parse(s)}catch{req.body={}}
  return game(req,res)
  }
- const file={'/':'index.html','/bank.csv':'bank.csv'}[path]
+ const file={'/hideout.png':'hideout.png','/':'index.html','/bank.csv':'bank.csv'}[path]
  if(typeof file!=='string'){res.statusCode=404;return res.end()}
- res.setHeader('Content-Type',file==='index.html'?'text/html; charset=utf-8':'text/csv')
+ res.setHeader('Content-Type',file==='hideout.png'?'image/png':file==='index.html'?'text/html; charset=utf-8':'text/csv')
  res.end(fs.readFileSync(__dirname+'/public/'+file))
 }).listen(3000,'127.0.0.1',()=>console.log('http://127.0.0.1:3000'))
