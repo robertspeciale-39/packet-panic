@@ -31,7 +31,52 @@ footer{font-size:14px;color:#c2c1e8;padding-top:5px}
 @media(max-aspect-ratio:1/1){body:before{background-size:auto 100%;background-position:88% center}h1{width:90vw}body:has(#join) main{padding-top:12vh}}
 @media(max-width:540px){section:has(#join){padding:16px}#join{display:block}#join input{margin-bottom:14px}footer{font-size:12px}h1+p{font-size:15px}}
 @media(max-height:640px){body:has(#join) main{padding-top:13vh}h1{max-width:550px}}
+
+#stage{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:-1}
+body:not(:has(#join)):after{display:none}
+body:not(:has(#join)) main{max-width:850px;width:74%;margin-top:3vh;background:#070e26ed;border:2px solid #5863aa;box-shadow:0 6px #03051d;padding:24px}
+body:not(:has(#join)) .grid:not(:has(section+section)){display:block}
+body:not(:has(#join)) section{padding:20px}
+nav{max-width:850px;width:74%}
+h2{font-size:clamp(28px,4vw,49px)}
+#scene{display:block;color:#b6abfa;margin-bottom:14px;font-size:13px}
+#scene:before{content:'◆ ';color:#59fada}
+#feedback{color:#7effe6}
+#scores>div{overflow-wrap:anywhere}
+#scores strong{white-space:nowrap}
+#found span{border-left:3px solid #64ffe1}
+#found span:before{content:'▣ ';color:#64ffe1}
+#clock{font-size:24px}
+#app .grid>*{min-width:0}
+#winner{color:#ffdc80;text-shadow:0 4px #863d85}
+.shared:before{content:'ϟ ';color:#ffca62;font-weight:900}
+.shared{border-bottom:2px solid #f978d0}
+#guess{position:relative}
+#guess.fly:after{content:'';position:absolute;width:22px;height:14px;left:49%;bottom:20px;pointer-events:none;background:#79ffdf;border:3px solid #0b2351;box-shadow:0 0 13px cyan;animation:fly .65s both}
+#scores .up{animation:rise .55s both}
+#scores .up strong{animation:points .7s both}
+#app.enter{animation:rise .38s both}
+#found span:last-child{animation:rise .3s both}
+.shared{animation:spark .74s both}
+#winner{animation:win .85s both}
+@keyframes rise{from{opacity:0;transform:translateY(9px)}}
+@keyframes points{from{color:cyan;transform:scale(1.16)}}
+@keyframes fly{to{transform:translate(110px,-112px) rotate(180deg);opacity:0}}
+@keyframes spark{30%{box-shadow:0 0 12px #ec78ff,inset 0 -3px #fff;transform:translateY(-3px)}}
+@keyframes win{from{transform:scale(.7);opacity:0}70%{transform:scale(1.05)}}
+@media(max-aspect-ratio:1/1){
+body:has(#join) #stage{width:177.68vh;left:calc(88vw - 156.36vh)}
+}
+@media(max-width:800px){
+body:not(:has(#join)) main,nav{width:94%;padding:14px}
+body:not(:has(#join)) main{margin-top:14px}
+body:not(:has(#join)) section{padding:13px}
+.grid{display:block}
+#scene{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}#guess.fly:after{display:none}}
 </style>
+<canvas id=stage width=480 height=270 aria-hidden=true></canvas>
 <nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
 <script>
 const $=id=>document.getElementById(id), app=$('app'), say=s=>$('msg').textContent=s, esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -77,18 +122,161 @@ send('create',{deck:d.slice(0,n),seconds:+$('time').value})
 }
 try{let csv=await(await fetch('/bank.csv')).text();if(!$('file').files.length)load(csv)}catch{say('Upload a CSV to continue.')}
 }
+
+// Pixel scenery, independent of the game clock and API.
+const stage=$('stage'), ctx=stage.getContext('2d'), motion=matchMedia('(prefers-reduced-motion: reduce)')
+let phase='home', since=0, lastFrame=-100, lastScores='', lastFound='', burst=-10000
+const ink='#04091e',blue='#142551',mint='#53ffe4',pink='#fd79ed',gold='#ffcb69',lilac='#9979ff'
+function box(x,y,w,h,color){
+ ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h))
+}
+function wire(x,y,X,Y,c){
+ const n=Math.max(1,Math.ceil(Math.max(Math.abs(X-x),Math.abs(Y-y))))
+ for(let i=0;i<=n;i++)box(x+(X-x)*i/n,y+(Y-y)*i/n,1,1,c)
+}
+function chip(x,y,c){
+ box(x-2,y-2,12,10,c+'33');box(x,y,8,6,c);box(x+1,y+1,6,4,ink);box(x+2,y+2,4,2,'#fff')
+}
+function rain(t){
+ for(let i=0;i<31;i++){
+  let x=(i*137)%474,y=(t*(8+i%11)+i*53)%92-14
+  for(let j=0;j<7;j++)box(x,y-j*4,1+(j+i)%2,2,j? '#15dcb33d':'#83ffe39e')
+ }
+}
+function homeArt(t){
+ // Match the hideout's window, mug, sleeping cat and server lights.
+ rain(t)
+ for(let i=0;i<4;i++){
+  let u=(t*4+i*4)%16
+  box(115+Math.sin(u*.64+t)*2,195-u,2,2,'#e4faff88')
+ }
+ for(let i=0;i<7;i++)if(Math.sin(t*3+i*4)>.3)box(458+i%3*4,54+i*15,3,1,i%2?mint:gold)
+ const z=t%5
+ if(z<3.5){
+  ctx.fillStyle=mint;ctx.font='bold 7px monospace'
+  ctx.fillText('z',379+Math.floor(z),198-Math.floor(z*4))
+  if(z>1)ctx.fillText('Z',384,196-Math.floor(z*5))
+ }
+ if(Math.sin(t*2)>0)box(407,188,8,1,'#9481e7')
+}
+function skyline(t,roof){
+ for(let i=0;i<95;i++)box(i*71%480,i*37%154,1,1,i%7?'#908bd4':mint)
+ const sun=roof?gold:mint
+ for(let y=-27;y<28;y++){
+  let w=Math.floor(Math.sqrt(756-y*y))
+  if(y<3||y%5)box(446-w,79+y,w*2,1,y>10?pink:sun)
+ }
+ for(let j=0;j<3;j++)for(let i=0;i<25;i++){
+  let x=i*21-j*7,h=75+j*36+(i*79+j*13)%55
+  box(x,h,20,202,['#382d75','#19194a',ink][j])
+  box(x,h,17,1,j===1?lilac:'#6646aa')
+  box(x+4,h-8,1,8,blue);box(x+4,h-9,1,1,pink)
+  for(let k=0;k<11;k++)for(let l=0;l<3;l++)
+   if((i*19+l*7+k*3)%5<2)box(x+3+l*5,h+4+k*5,2,2,[mint,lilac,gold,'#334895'][(i+l+j)%4])
+ }
+ box(0,211,480,59,ink)
+ for(let x=-400;x<950;x+=70)wire(240+(x-240)*.22,211,x,269,'#363482')
+ for(let y of [211,215,222,233,249,269])box(0,y,480,1,y===211?mint:'#3056a5')
+ if(roof){
+  for(let x=0;x<480;x+=40)box(x,188,3,23,ink)
+  box(0,188,480,4,ink);box(0,188,480,1,pink)
+  for(let i=0;i<65;i++)box((i*97+Math.sin(t+i)*7)%480,(i*87+t*(18+i%19))%270,2,3,[mint,gold,pink,lilac][i%4])
+ }else{
+  for(let x of [3,407]){
+   box(x,122,70,84,ink);box(x+3,125,64,54,lilac);box(x+5,127,60,50,blue)
+   for(let k=0;k<13;k++){
+    let v=6+Math.floor(12+11*Math.sin(k+t))
+    box(x+9+k*4,171-v,2,v,k%4?mint:pink)
+   }
+   box(x+7,133,39,2,mint);box(x+7,138,21,1,lilac)
+   box(x-4,192,78,26,blue);box(x-4,192,78,2,mint)
+   for(let i=0;i<10;i++)box(x+i*7,200,4,3,(i+Math.floor(t*3))%5?lilac:gold)
+   for(let i=0;i<4;i++)box(x+4+i*16,0,6,22+i*6,ink)
+  }
+ }
+}
+function network(t,review){
+ const c=review?lilac:mint
+ if(review){
+  for(let x=0;x<480;x+=12)box(x,0,1,270,'#232855')
+  for(let y=0;y<270;y+=12)box(0,y,480,1,'#232855')
+  for(let x of [44,436]){
+   for(let r of [14,27,40])for(let i=0;i<290;i++)box(x+r*Math.cos(i/46),125+r*Math.sin(i/46),1,1,c)
+   wire(x,125,x+40*Math.cos(t),125+40*Math.sin(t),mint)
+   for(let i=0;i<9;i++)box(x-29+i*7,187,4,4+i*7%25,i%2?c:mint)
+   for(let y=35;y<74;y+=6)box(x-28,y,y*17%56,2,'#528bae')
+  }
+ }else{
+  for(let i=0;i<24;i++){
+   let a=i*Math.PI/12
+   wire(240,135,240+300*Math.cos(a),135+300*Math.sin(a),'#194075')
+  }
+  for(let i=0;i<9;i++){
+   let u=((i+t*.85)%9)/9,w=299*u*u,h=w*.58
+   for(let s of [-1,1]){
+    box(240-w,135+s*h,w*2,1,i%2?'#325397':'#167c96')
+    box(240+s*w,135-h,1,h*2,i%2?'#813fc0':'#198797')
+   }
+  }
+  for(let i=0;i<18;i++){
+   let a=i*2.4,u=((i*13+t*6)%34)*8
+   chip(238+u*Math.cos(a),132+u*.65*Math.sin(a),i%2?c:lilac)
+  }
+ }
+}
+function draw(ms){
+ const t=motion.matches?0:ms/1000
+ ctx.clearRect(0,0,480,270)
+ if(phase==='home')homeArt(t)
+ else{
+  const g=ctx.createLinearGradient(0,0,0,255)
+  g.addColorStop(0,ink);g.addColorStop(.62,phase==='final'?'#a63196':phase==='lobby'?'#34308a':'#101a42');g.addColorStop(1,ink)
+  box(0,0,480,270,g)
+  if(phase==='lobby'||phase==='final')skyline(t,phase==='final')
+  else network(t,phase==='review')
+  if(phase==='review'&&since&&ms-since<1450&&!motion.matches){
+   const f=(ms-since)/1450
+   for(let x of [35,445]){
+    if(f<.55)for(let s of [-1,1])chip(x-4+s*(27-49*f),123,s===1?mint:pink)
+    else for(let i=0;i<10;i++){
+     const a=i*.628,d=(f-.55)*65
+     wire(x+Math.cos(a)*d,125+Math.sin(a)*d,x+Math.cos(a)*(d+6),125+Math.sin(a)*(d+6),i%2?gold:mint)
+    }
+   }
+  }
+  if(phase==='live'&&ms-burst<850&&!motion.matches){
+   const f=(ms-burst)/850
+   for(let s of [-1,1])chip(237+s*(230-f*225),214-f*70,gold)
+  }
+ }
+}
+function animate(ms){
+ if(!motion.matches&&ms-lastFrame>=65){draw(ms);lastFrame=ms}
+ if(!motion.matches)requestAnimationFrame(animate)
+}
+function startScene(){draw(performance.now());if(!motion.matches)requestAnimationFrame(animate)}
+motion.addEventListener('change',startScene)
+startScene()
+
 function render(r){
 let live=r.phase==='live',lobby=r.phase==='lobby',final=r.phase==='final',review=r.phase==='review',host=r.host
 let key=r.phase+r.round
 if(key!==stamp){
 stamp=key;say('')
-app.innerHTML=`<div class=row><b>${host?'Host':esc(r.name)} • Room ${r.code}</b><small>${lobby?r.total+' rounds • '+r.seconds+'s':'Round '+r.round+' / '+r.total}</small></div>
+phase=r.phase
+since=review&&r.results.some(x=>x.count>1)?performance.now():0
+draw(performance.now())
+lastScores=lastFound=''
+app.classList.remove('enter')
+void app.offsetWidth
+app.classList.add('enter')
+app.innerHTML=`<b id=scene>${({lobby:'Command center',live:'Network tunnel',review:'Intelligence terminal',final:'Rooftop • Victory ceremony'})[phase]}</b><div class=row><b>${host?'Host':esc(r.name)} • Room ${r.code}</b><small>${lobby?r.total+(r.total===1?' round • ':' rounds • ')+r.seconds+'s':'Round '+r.round+' / '+r.total}</small></div>
 ${lobby?`<section><b>Join at ${esc(location.host)}</b><div class=code>${r.code}</div><p>${host?'Project this code. Start when everyone is in.':'You’re in! Wait for the host to start.'}</p>Type one term at a time. A unique answer earns 150 points. Shared answers split 100 points, rounded down.</section>`:final?'<b>Mission complete</b><h2 id=winner></h2>':`<h2>${esc(r.prompt)}</h2>`}
 ${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
 ${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=found></div>`}`:''}
 ${host&&!final?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
 <div class=grid style="margin-top:0;align-items:start"><section><b id=heading></b><div id=scores></div></section>
-${review?`<section><b>Packet report</b><p>Numbers show how many players found each answer. Outlined answers are yours.</p>${r.results.map(x=>`<span class="${x.mine?'mine ':''}${x.count?'':'dim'}">${esc(x.word)} · <strong>${x.count||'missed'}</strong></span>`).join('')}</section>`:''}</div>
+${review?`<section><b>Packet report</b><p>Numbers show how many players found each answer. Lightning marks shared answers. Outlined answers are yours.</p>${r.results.map(x=>`<span class="${x.count>1?'shared ':''}${x.mine?'mine ':''}${x.count?'':'dim'}">${esc(x.word)} · <strong>${x.count||'missed'}</strong></span>`).join('')}</section>`:''}</div>
 ${final?'<button onclick="sessionStorage.removeItem(\'pp\');location.href=\'/\'">Play again</button>':''}`
 if($('advance'))$('advance').onclick=()=>send(live?'end':'next')
 if($('guess')){$('guess').onsubmit=e=>{e.preventDefault();send('guess',{answer:$('answer').value})};$('answer').focus()}
@@ -96,8 +284,22 @@ if($('guess')){$('guess').onsubmit=e=>{e.preventDefault();send('guess',{answer:$
 if($('advance'))$('advance').disabled=!r.players.length
 if(final)$('winner').textContent=r.players.filter(x=>x.score===r.players[0].score).map(x=>x.name).join(' + ')+' • '+r.players[0].score+' pts'
 $('heading').textContent=lobby?'Connected • '+r.players.length+'/40':live?'Packets captured':'Leaderboard'
-$('scores').innerHTML=r.players.map(p=>`<div class=row style="padding:9px 0;border-bottom:1px solid #403d60">${esc(p.name)}<strong>${lobby?'Ready':live?p.n:(review?'+'+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
-if($('found'))$('found').innerHTML=r.found.map(x=>'<span>'+esc(x)+'</span>').join('')
+const scoreKey=JSON.stringify(r.players)
+if(lastScores!==scoreKey){
+const previous=lastScores?JSON.parse(lastScores):[]
+if(live&&previous.length&&r.players.some(p=>p.n>previous.find(x=>x.name===p.name)?.n))burst=performance.now()
+$('scores').innerHTML=r.players.map((p,i)=>`<div class="row ${previous[i]?.name!==p.name||previous[i]?.n!==p.n?'up':''}" style="padding:9px 0;border-bottom:1px solid #403d60">${esc(p.name)}<strong>${lobby?'Ready':live?p.n:(review?'+'+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
+lastScores=scoreKey
+}
+if($('found')&&lastFound!==JSON.stringify(r.found)){
+if(lastFound&&r.found.length>JSON.parse(lastFound).length){
+$('guess').classList.remove('fly')
+void $('guess').offsetWidth
+$('guess').classList.add('fly')
+}
+lastFound=JSON.stringify(r.found)
+$('found').innerHTML=r.found.map(x=>'<span>'+esc(x)+'</span>').join('')
+}
 if($('feedback')&&r.message)$('feedback').textContent=r.message
 tick()
 }
