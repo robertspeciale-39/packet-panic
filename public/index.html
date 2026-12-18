@@ -95,6 +95,28 @@ body:has(#join) main{padding-top:clamp(26px,8vh,95px)}
 @media(max-width:680px){#qr{float:none;display:block;margin:0 auto 15px;width:135px}.code{font-size:10vw}}
 
 #unlock{text-align:center}#app #qr{max-width:100%}#app details summary{cursor:pointer;color:#79ffdf;margin-bottom:15px}
+[hidden]{display:none!important}
+.fields,.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0}
+.tabs button:not(.active){color:#d0c9f6;background:#282440;box-shadow:0 4px #48416b}
+.mini{width:auto;font-size:13px;padding:9px;margin:6px 3px 10px;letter-spacing:.4px;background:#30294f;color:#dbd4ff;border:1px solid #8273c6;box-shadow:0 3px #514486}
+details,.entry{padding:13px 0;border-top:1px solid #474363;overflow-wrap:anywhere}
+summary{cursor:pointer;color:#85ffe3;font-weight:bold;margin:5px 0}
+.check{display:flex;align-items:center;gap:12px;margin:10px 0;text-transform:none;font-size:16px;letter-spacing:0;color:#eee}
+input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:#7fffe1;margin:0}
+textarea{width:100%;background:#070c21;border:1px solid #7566ac;color:white;font:16px monospace;padding:12px}
+.scroll{overflow:auto;max-height:50vh}table{border-collapse:collapse;font-size:14px}td{border-bottom:1px solid #474363;padding:8px}tr:first-child{color:#75ffe1}
+.toolbar{display:flex;flex-wrap:wrap;gap:4px}
+.tier h3{color:var(--rare);letter-spacing:1px}
+.tier span{border-left:3px solid var(--rare);font-size:15px}
+.tier{animation:rise .45s both;--rare:#aaa}
+.t0{--rare:#ffd568}.t0 span{background:#483227;color:#fff5ce;box-shadow:inset 0 1px #ffcf76}
+.t1{--rare:#cc90ff;animation-delay:.12s}.t2{--rare:#62c9ff;animation-delay:.22s}.t3{--rare:#73ffc4;animation-delay:.32s}
+#notice:empty{display:none}
+#rules{display:block;margin:12px 0;color:#ffcf70;letter-spacing:.3px}
+#app section,#app details{min-width:0}
+@media(max-width:650px){.fields{display:block}.tabs{gap:5px}.tabs button{font-size:12px;padding:10px 2px;letter-spacing:0}}
+@media(prefers-reduced-motion:reduce){.tier{animation:none}}
 </style>
 <canvas id=stage width=480 height=270 aria-hidden=true></canvas>
 <div id=soundbar><button id=track aria-pressed=false>♫ Music</button><button id=fx aria-pressed=false>◖ Effects</button></div><nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
@@ -261,19 +283,262 @@ function load(text){
 deck=null;$('create').disabled=true;$('preview').textContent=''
 try{deck=parse(text);$('preview').textContent=deck.length+' prompts • '+deck.reduce((n,q)=>n+q.answers.length,0)+' answers';$('rounds').max=deck.length;$('rounds').value=Math.min(deck.length,5);$('create').disabled=false;say('')}catch(e){say(e.message)}
 }
-async function setup(){
-say('');app.innerHTML=`<section><b>Host console</b><h2>Build your match</h2><p>Use the starter bank or replace it with a CSV. Separate answers with | and alternate spellings with /.</p><a href="/bank.csv" download>Download starter CSV</a><input aria-label="Custom question bank" type=file id=file accept=".csv"><b id=preview></b><hr>
-<label>Rounds<input id=rounds type=number min=1></label><label>Round timer<select id=time><option>30</option><option>45</option><option selected>60</option><option>90</option></select></label><label>Order<select id=order><option>Shuffle</option><option>In file order</option></select></label><label>Play mode<select id=teams><option value="0">Individual</option><option value="2">2 teams • auto assign</option><option value="3">3 teams • auto assign</option><option value="4">4 teams • auto assign</option><option value="5">5 teams • auto assign</option><option value="6">6 teams • auto assign</option></select></label><label>Unmatched answers<select id=moderate><option value="no">Bank only</option><option value="yes">Teacher review before scoring</option></select></label><p>Teams pool answers. Each term counts once per team. Review holds up to eight unmatched entries per player and 80 per round. Keep submissions off the projector.</p><button id=create disabled>Create room →</button></section>`
-$('file').onchange=async e=>{let f=e.target.files[0];if(f)load(await f.text())}
-$('create').onclick=()=>{
-let d=deck.slice(),n=+$('rounds').value
-if(!Number.isInteger(n)||n<1||n>d.length)return say('Choose between 1 and '+d.length+' rounds.')
-if(!$('order').selectedIndex)for(let i=d.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
-send('create',{teams:+$('teams').value,review:$('moderate').value==='yes',deck:d.slice(0,n),seconds:+$('time').value})
-}
-try{let csv=await(await fetch('/bank.csv')).text();if(!$('file').files.length)load(csv)}catch{say('Upload a CSV to continue.')}
-}
 
+// Teacher workspace. Authentication is scoped to this tab.
+const safeAttr=s=>esc(s||'').replaceAll('"','&quot;')
+const ppModes=['Classic','Overclock','Sudden Death','Zero Day','Network Storm','Blackout','Final Boss','Random']
+const info={
+ Classic:'Standard scoring',Overclock:'Double points', 'Sudden Death':'15 seconds',
+ 'Zero Day':'Only solo finds score','Network Storm':'Each additional find adds 10 more points',
+ Blackout:'Rival counts hidden','Final Boss':'Triple points on the last round',Random:'A different draw each round'
+}
+const powerInfo={'Firewall':'Protect one shared find','Overclock':'Double finds for 5 seconds','Packet Sniffer':'Reveal a first letter and length','Zero Day':'Double one solo find','Redundancy':'Automatic +50 for five consecutive hits'}
+let banks=[],historyRows=[],latest,boostEnd=0
+async function api(action,data={}){
+ const response=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...room,...data,action,auth:sessionStorage.teacher}),signal:AbortSignal.timeout(15000)})
+ const out=await response.json()
+ if(out.error)throw Error(out.error)
+ return out
+}
+function error(e){say(e.message||String(e))}
+function csv(rows,secure=true){
+ return rows.map(row=>row.map(v=>{
+ let x=String(v??'')
+ if(secure&&/^\s*[=+@-]/.test(x)&&typeof v!=='number')x="'"+x
+ return '"'+x.replaceAll('"','""')+'"'
+ }).join(',')).join('\r\n')
+}
+function asRows(d){return [['prompt','answers'],...d.map(q=>[q.prompt,q.answers.map(a=>a.join('/')).join('|')])]}
+function download(name,rows){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\uFEFF',csv(rows)],{type:'text/csv;charset=utf-8'}))
+ a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function login(){
+ delete sessionStorage.teacher
+ app.innerHTML='<section class="login"><b>Teacher access</b><h2>Host console</h2><form id="unlockHost"><label>Teacher PIN<input type="password" id="pin" inputmode="numeric" pattern="[0-9]{8,32}" autocomplete="current-password" required></label><button>Sign in →</button></form><small>Students use the six-digit room code on the home screen.</small></section>'
+ $('pin').focus()
+ $('unlockHost').onsubmit=async e=>{
+ e.preventDefault()
+ try{sessionStorage.teacher=(await api('login',{pin:$('pin').value})).auth;setup()}catch(e){error(e)}
+ }
+}
+async function setup(){
+ say('')
+ if(!sessionStorage.teacher){
+ login()
+ try{if(!(await api('ready')).configured)say('Hosting needs TEACHER_PIN set in Vercel Production. Save it and redeploy.')}catch(e){error(e)}
+ return
+ }
+ try{
+ const data=await api('library');banks=data.banks;historyRows=data.history
+ app.innerHTML=`<div class=row><b>Teacher console</b><button class="mini" id=logout>Sign out</button></div>
+ <div class="tabs"><button data-tab="match">Match</button><button data-tab="library">Banks</button><button data-tab="history">History</button></div>
+ <div id=match><section><b>01 • Question bank</b><h2>Build your match</h2>
+ <label>Choose a bank<select id=bankSel></select></label>
+ <details><summary>Upload a CSV or download a template</summary>
+ <input type=file id=file accept=".csv" aria-label="Custom question bank">
+ <a id=template>Blank CSV</a> · <a href="/bank.csv" download>Starter CSV</a></details>
+ <div class=row><b id=preview></b><button id=editNow class=mini>Edit or save</button></div>
+ <div class=fields>
+ <label>Rounds<input id=rounds type=number min=1></label>
+ <label>Seconds<input id=time type=number min=10 max=300 value=60></label>
+ <label>Order<select id=order><option>Shuffle</option><option>In file order</option></select></label>
+ <label>Play mode<select id=teams><option value="0">Individual</option>${[2,3,4,5,6].map(n=>'<option value="'+n+'">'+n+' teams</option>').join('')}</select></label></div>
+ <label>Unmatched answers<select id=moderate><option value=no>Bank only</option><option value=yes>Teacher review before scoring</option></select></label>
+ <label class=check id=learnRow hidden><input type=checkbox id=learn checked>Save approved terms to this saved bank</label>
+ <p id=reviewNote hidden>Pause projection to review up to 8 submissions per player and 80 terms per round. Choose Edit or save before hosting to retain approved terms in the library. Approved terms appear in class results.</p></section>
+ <section><b>02 • Rules</b><details id=arcade><summary>Classic scoring & arcade options</summary>
+ <label>Round type<select id=mode>${ppModes.map(x=>'<option value="'+x+'">'+x+' · '+info[x]+'</option>').join('')}</select></label>
+ <label class=check><input type=checkbox id=boss>Final Boss • triple points in the last round</label>
+ <div class=fields><label>Solo points<input type=number id=solo min=1 max=1000 value=150></label><label>Shared points<input type=number id=pool min=0 max=1000 value=100></label><label>Wrong answer cost<input type=number min=0 max=100 id=penalty value=0></label>
+ <label>Shared points<select id=split><option value=yes>Split evenly</option><option value=no>Full value each</option></select></label></div>
+ <label class=check><input type=checkbox id=rarity>Use rarity multipliers</label>
+ <p>Legendary ×2 for one finder, Epic ×1.75 for 2–3, Rare ×1.5 for 4–5, Uncommon ×1.25 for 6–9, Common ×1 for 10+. Teams count as one finder.</p>
+ <hr><b>Power-ups</b><p>Each player picks one after two finds. Redundancy is automatic. Team bonuses of the same kind apply once.</p>
+ ${Object.entries(powerInfo).map(([x,y])=>'<label class=check><input type=checkbox name=perk value="'+x+'">'+x+' · '+y+'</label>').join('')}
+ <p>Random draws from the five special rounds before Final Boss. Final Boss overrides the last round. Wrong-answer costs apply after bonuses, once per distinct rejected guess per student.</p>
+ </details><button id=create disabled>Create room →</button></section></div>
+ <div id=library hidden><section><b>Question banks</b><h2>Library</h2><p>Check saved banks to combine them into an editable copy. Maximum 40 questions.</p>
+ <div id=bankList></div><div class=fields><button id=newBank>New bank</button><button class=alt id=combine>Combine checked</button></div></section>
+ <section id=editor hidden></section></div>
+ <div id=history hidden></div>`
+ $('logout').onclick=()=>{sessionStorage.removeItem('teacher');location.reload()}
+ document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>tab(el.dataset.tab))
+ $('template').onclick=()=>download('Packet-Panic-Blank',[['prompt','answers']])
+ $('bankSel').onchange=selectDeck
+ $('moderate').onchange=learnState
+ $('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ $('bankSel').value='custom';load(await f.text());learnState()
+ }
+ $('editNow').onclick=()=>{if(deck){tab('library');edit(deck,currentBank())}}
+ $('newBank').onclick=()=>edit([])
+ $('combine').onclick=()=>{
+ const selected=Array.from(document.querySelectorAll('[name=merge]:checked'),el=>banks[+el.value])
+ if(!selected.length)return say('Check at least one bank.')
+ const combined=selected.flatMap(x=>x.deck)
+ if(combined.length>40)return say('Over 40 questions. Select fewer banks.')
+ edit(combined)
+ }
+ $('create').onclick=makeRoom
+ tab('match');drawBanks();drawHistory();await selectDeck()
+ }catch(e){if(e.message.includes('Sign in'))login();error(e)}
+}
+function tab(name){
+ for(const x of ['match','library','history'])$(x).hidden=x!==name
+ document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===name))
+ say('')
+}
+function currentBank(){return banks.find(x=>x.id===$('bankSel').value)}
+function learnState(){
+ const review=$('moderate').value==='yes'
+ $('reviewNote').hidden=!review;$('learnRow').hidden=!review||!currentBank()
+}
+async function selectDeck(){
+ const b=currentBank()
+ $('file').value='';learnState()
+ if(b)return load(csv(asRows(b.deck),false))
+ $('create').disabled=true
+ try{const data=await(await fetch('/bank.csv')).text();if($('bankSel').value==='starter')load(data)}catch{say('Upload a CSV to continue.')}
+}
+function makeRoom(){
+ if(!deck)return
+ for(const el of document.querySelectorAll('#match input[type=number]'))if(!el.checkValidity()){$('arcade').open=true;el.reportValidity();return}
+ let d=deck.slice(),n=+$('rounds').value
+ if(!$('order').selectedIndex)for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+ send('create',{seconds:+$('time').value,deck:d.slice(0,n),teams:+$('teams').value,review:$('moderate').value==='yes',
+ source:currentBank()?.id,remember:$('learn').checked,options:{mode:$('mode').value,boss:$('boss').checked,solo:+$('solo').value,pool:+$('pool').value,split:$('split').value==='yes',penalty:+$('penalty').value,rarity:$('rarity').checked,powers:Array.from(document.querySelectorAll('[name=perk]:checked'),el=>el.value)}})
+}
+function drawBanks(){
+ $('bankSel').innerHTML='<option value=starter>Starter • Cybersecurity</option><option value=custom disabled>Uploaded CSV</option>'+banks.map(b=>'<option value="'+b.id+'">'+esc(b.subject)+' • '+esc(b.title)+'</option>').join('')
+ $('bankList').innerHTML=banks.map((b,i)=>`<div class=entry><label class=check><input type=checkbox name=merge value="${i}">${esc(b.subject)} / ${esc(b.title)} · ${b.deck.length}</label>
+ <button class=mini onclick="choose(${i})">Use</button> <button class=mini onclick="edit(banks[${i}].deck,banks[${i}])">Edit</button> <button class=mini onclick="download('Bank',asRows(banks[${i}].deck))">CSV</button> <button class=mini onclick="dropBank(${i})">Delete</button></div>`).join('')||'<p>Start a new bank or upload a CSV under Match, then choose Edit or save.</p>'
+}
+function choose(i){tab('match');$('bankSel').value=banks[i].id;selectDeck();scrollTo(0,0)}
+async function dropBank(i){
+ const b=banks[i];if(!confirm('Delete '+b.title+' from the shared library?'))return
+ try{banks=(await api('deleteBank',{bankId:b.id,rev:b.rev})).banks;drawBanks();$('editor').hidden=true;selectDeck()}catch(e){error(e)}
+}
+function newRow(prompt='',answers=''){
+ const div=document.createElement('div');div.className='entry'
+ div.innerHTML='<label>Prompt<input maxlength=220 required></label><label>Answers<textarea rows=3 required></textarea></label><button class=mini type=button>Remove</button>'
+ div.querySelector('input').value=prompt;div.querySelector('textarea').value=answers
+ div.querySelector('button').onclick=()=>div.remove();$('rows').append(div)
+}
+function edit(d,b){
+
+ const el=$('editor');el.hidden=false
+ el.innerHTML='<b>Question editor</b><div class=fields><label>Title<input id=title maxlength=72></label><label>Subject<input id=subject maxlength=48></label></div><p>Separate answers with | and synonyms with /. Example: Router|Switch|Access point/AP</p><div id=rows></div><button id=addRow class=mini>Add question</button><button id=saveBank>Save bank</button><button class=alt id=previewBank>Preview questions and answers</button><div id=proof></div>'
+ $('title').value=b?.title||'';$('subject').value=b?.subject||'Networking'
+ if(d.length)asRows(d).slice(1).forEach(x=>newRow(...x));else newRow()
+ $('addRow').onclick=()=>newRow()
+ function read(){
+ const rows=Array.from($('rows').children,x=>[x.querySelector('input').value,x.querySelector('textarea').value])
+ return parse(csv([['prompt','answers'],...rows],false))
+ }
+ $('previewBank').onclick=()=>{
+ try{$('proof').innerHTML=read().map(q=>'<h3>'+esc(q.prompt)+'</h3>'+q.answers.map(a=>'<span>'+esc(a.join(' · '))+'</span>').join('')).join('');say('')}catch(e){error(e)}
+ }
+ $('saveBank').onclick=async()=>{
+ try{
+ const result=await api('saveBank',{bankId:b?.id,rev:b?.rev,title:$('title').value,subject:$('subject').value,deck:read()})
+ banks=result.banks;el.hidden=true;drawBanks();choose(0);say('Bank saved and selected.')
+ }catch(e){error(e)}
+ }
+ el.scrollIntoView()
+}
+function accuracy(p){const n=p.correct+p.incorrect;return n?Math.round(p.correct*100/n)+'%':'—'}
+function drawHistory(){
+ $('history').innerHTML='<section><b>Class history</b><h2>Recent games</h2><p>Last 50 finished games. Class totals only. Export individual scores from the game before leaving.</p>'+historyRows.map(h=>'<details><summary>'+esc(new Date(h.date).toLocaleString())+' · '+h.size+' players · '+h.rounds.length+' rounds</summary>'+h.rounds.map(r=>'<p>'+esc(r.prompt)+'<br><strong>'+(r.skipped?'Skipped':r.participants+' of '+r.total+' participated · '+accuracy(r)+' accuracy · '+r.missed+' terms missed')+'</strong></p>').join('')+'</details>').join('')+(historyRows.length?'<button id=clearLogs class=mini>Clear summaries</button>':'<p>No completed matches yet.</p>')+'</section>'
+ if($('clearLogs'))$('clearLogs').onclick=async()=>{if(confirm('Clear all class summaries?'))try{historyRows=(await api('eraseHistory')).history;drawHistory()}catch(e){error(e)}}
+}
+function table(rows){return '<div class=scroll><table>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</table></div>'}
+async function reports(){
+ try{
+ const data=await api('report')
+ const stats=[['Call sign','Team','Rounds','Correct','Unique','Rejected','Accuracy','Points'],...data.stats.map(p=>[p.name,p.team,p.rounds,p.correct,p.unique,p.incorrect,accuracy(p),p.score??(p.team?'Team only':'Removed')])]
+ const results=[['Competitor','Score'],...data.standings.map(g=>[g.name,g.score])]
+ const rounds=[['Round','Mode','Prompt','Participants','Eligible','Correct','Rejected','Missed terms','Top rejected guesses']]
+ const breakdown=[['Round','Prompt','Call sign','Team','Correct','Unique','Rejected','Accuracy','Individual gain']]
+ for(const x of data.log){
+ rounds.push([x.round,x.skipped?'Skipped':x.mode,x.prompt,x.entries.filter(p=>p.correct+p.incorrect).length,x.entries.length,x.entries.reduce((n,p)=>n+p.correct,0),x.entries.reduce((n,p)=>n+p.incorrect,0),x.missed.join(' | '),x.wrong.map(([w,n])=>w+' ×'+n).join(' | ')])
+ for(const p of x.entries)breakdown.push([x.round,x.prompt,p.name,p.team,p.correct,p.unique,p.incorrect,accuracy(p),p.points??''])
+ }
+ const panel=$('privateReport')
+ panel.innerHTML='<h3>Session report</h3><p>Completed rounds only. Accuracy counts distinct credited answers divided by credited plus rejected guesses. Unique means only one player or team found the term. Team scores appear separately.</p>'+table(stats)+table(results)+'<button id=exportStats>Download results CSV</button><button id=exportBank class=mini>Download played bank</button><h3>Question analysis</h3>'+data.log.map((x,i)=>{
+ const r=rounds[i+1]
+ return '<details><summary>'+esc(x.prompt)+'</summary>'+(x.skipped?'Skipped':'<p>'+r[3]+' of '+r[4]+' participated · '+r[5]+' correct · '+r[6]+' rejected</p><b>Missed by everyone</b><p>'+esc(r[7]||'None')+'</p><b>Most frequent rejected guesses</b><p>'+esc(r[8]||'None')+'</p>')+'</details>'
+ }).join('')
+ $('exportStats').onclick=()=>download('Packet-Panic-'+room.code,[...stats,[],...results,[],...rounds,[],...breakdown])
+ $('exportBank').onclick=()=>download('Played-bank',asRows(data.deck))
+ }catch(e){error(e)}
+}
+function actionButton(a,text){return '<button class=mini type=button onclick="send(\''+a+'\')">'+text+'</button>'}
+function controlsUI(r){
+ if(!r.host)return ''
+ const live=r.phase==='live',paused=r.phase==='paused',judge=r.phase==='judge',done=r.phase==='final'
+ return `<div class=toolbar>
+ ${live?actionButton('pause','Ⅱ Pause'):paused?actionButton('resume','▶ Resume'):''}
+ ${live||paused||judge?'<button class=mini onclick="discardRound(1)">Restart</button><button class=mini onclick="discardRound(0)">Skip</button>':''}
+ ${done?'<button class=mini onclick="rematch()">New room • same settings</button>':'<button class=mini id=lockRoom onclick="send(\'lock\',{locked:!latest.locked})"></button>'}
+ </div>
+ ${!live&&!judge&&!done?'<details><summary>Roster & score controls</summary><label>Player<select id=roster></select></label><button class=mini onclick="removePlayer()">Remove player</button><hr><label>Score for<select id=competitor></select></label><label>Points to add or subtract<input type=number id=delta placeholder="Example: -50" min=-100000 max=100000></label><button class=mini onclick="adjust()">Apply change</button></details>':''}
+ ${r.round&&!live&&!judge?'<details id=reports><summary>Teacher report • stop projecting before opening</summary><div id=privateReport></div></details>':''}
+ <p id=notice role=status></p>`
+}
+function removePlayer(){
+ const target=$('roster').value
+ if(target&&confirm('Remove '+target+'? Their current answers will be removed. Lock the lobby to prevent rejoining.'))send('remove',{target})
+}
+function adjust(){
+ const target=$('competitor').value,delta=+$('delta').value
+ if(target&&delta&&$('delta').reportValidity()){send('adjust',{target,delta});$('delta').value=''}
+}
+function discardRound(restart){
+ if(confirm(restart?'Discard this attempt and restart the timer?':'Skip this prompt without awarding points?'))send(restart?'restart':'skip')
+}
+async function rematch(){
+ try{
+ if(!confirm('Create a new room? Export your individual results first.'))return
+ const d=await api('report')
+ await send('create',{...d.settings,deck:d.deck})
+ }catch(e){error(e)}
+}
+function optionsFor(id,items){
+ const el=$(id)
+ if(!el)return
+ const v=el.value,html=items.map(x=>'<option>'+esc(x)+'</option>').join('')
+ if(el.dataset.prev!==html){el.innerHTML=html;el.dataset.prev=html;if(items.includes(v))el.value=v}
+}
+function hostUpdate(r){
+ if($('notice')&&r.notice)$('notice').textContent=r.notice
+ if($('lockRoom'))$('lockRoom').textContent=r.locked?'Unlock lobby':'Lock lobby'
+ if($('roster')){
+ optionsFor('roster',r.roster)
+ optionsFor('competitor',r.teams?[...new Set(r.players.map(p=>r.phase==='lobby'?p.team:p.name))]:r.roster)
+ }
+}
+function ruleText(r){
+ const o=r.options
+ return (r.teams?r.teams+' teams. One credit per team per answer. ':'')+'Solo '+o.solo+' pts. Shared '+o.pool+(o.split?' pts divided evenly.':' pts each.')+(o.penalty?' Rejected guesses cost '+o.penalty+' pts.':'')+(o.rarity?' Rarity bonus on.':'')+' '+esc(o.mode)+(o.boss?' + Final Boss':'')+'.'+(o.powers.length?' Power-ups on.':'')
+}
+function playerPower(r){
+ const el=$('powerbar');if(!el)return
+ const options=r.options.powers.filter(x=>x!=='Redundancy')
+ boostEnd=Date.now()+r.boostLeft
+ const content=(r.used?'<b>'+esc(r.used)+' · '+esc(r.hint||'Activated')+'</b>':options.length?r.found.length<2?'<small>Two finds unlock a power-up.</small>':'<small>Choose one</small> '+options.map(x=>'<button class=mini onclick="send(\'power\',{power:this.dataset.name})" data-name="'+x+'">'+x+' · '+powerInfo[x]+'</button>').join(' '):'')+(r.bonus?' <strong>Streak +50</strong>':'')
+ if(content!==el.innerHTML)el.innerHTML=content
+}
+function reviewCards(r){
+ if(r.skip)return '<section><b>Skipped • no points</b></section>'
+ const groups=['Legendary','Epic','Rare','Uncommon','Common','Missed']
+ return '<section class=reveal><b>Packet report</b><p>Counts show '+(r.teams?'teams':'players')+'. Your finds are outlined.'+(r.options.rarity?' Rarity bonuses applied.':'')+'</p>'+groups.map((g,i)=>{
+ const items=r.results.filter(x=>x.rank===g)
+ if(!items.length)return ''
+ return '<div class="tier t'+i+'"><h3>'+g+' · '+items.length+'</h3>'+items.map(x=>'<span class="'+(x.count>1?'shared ':'')+(x.mine?'mine ':'')+(x.count?'':'dim')+'">'+esc(x.word)+' · <strong>'+(x.count||'–')+'</strong></span>').join('')+'</div>'
+ }).join('')+'</section>'
+}
 // Pixel scenery, independent of the game clock and API.
 const stage=$('stage'), ctx=stage.getContext('2d'), motion=matchMedia('(prefers-reduced-motion: reduce)')
 let phase='home', since=0, lastFrame=-100, lastScores='', lastFound='', burst=-10000
@@ -411,11 +676,11 @@ startScene()
 
 function render(r){
 let live=r.phase==='live',lobby=r.phase==='lobby',final=r.phase==='final',review=r.phase==='review',host=r.host
-let key=r.phase+r.round
+latest=r;let key=r.code+r.phase+r.round+'-'+r.attempt
 if(key!==stamp){
 warned=0
 if(live)cue([330,494,660])
-if(review)cue(r.results.some(x=>x.count>1)?[330,165,82,494]:[440,554,660])
+if(review&&!r.skip){const best=Math.min(...r.results.map(x=>x.count||Infinity));cue(best===1?[523,659,784,1046]:best<=3?[392,494,659]:best<=5?[330,494]:best<=9?[330,392]:[247,330])}
 if(final)cue([330,415,494,660,494,660,831,988,1318])
 if(!host&&(review||final)){
  const level=r.badges?.includes('Packet ace')?2:r.badges?.includes('Solo signal')?1:0
@@ -429,14 +694,18 @@ lastScores=lastFound=''
 app.classList.remove('enter')
 void app.offsetWidth
 app.classList.add('enter')
-app.innerHTML=`<b id=scene>${({judge:'Review desk',lobby:'Command center',live:'Network tunnel',review:'Intelligence terminal',final:'Rooftop • Victory ceremony'})[phase]}</b><div class=row><b>${host?'Host':esc(r.name)}${r.team?' • '+esc(r.team):''} • Room ${r.code}</b><small>${lobby?r.total+(r.total===1?' round • ':' rounds • ')+r.seconds+'s':'Round '+r.round+' / '+r.total}</small></div>
-${lobby?`<section style="display:flow-root">${host?qr(location.origin+'/' +'?room='+r.code):''}<b>Join at ${esc(location.host)}</b><div class=code>${r.code}</div><p>${host?'Project this code. Start when everyone is in.':'You’re in! Wait for the host to start.'}</p>${r.teams?r.teams+' teams. One credit per team per answer. ':''}Type one term at a time. A unique answer earns 150 points. Shared answers split 100 points, rounded down.</section>`:final?'<b>Mission complete</b><h2 id=winner></h2>':`<h2>${esc(r.prompt)}</h2>`}
+app.innerHTML=`<b id=scene>${({paused:'Match paused',judge:'Review desk',lobby:'Command center',live:'Network tunnel',review:'Intelligence terminal',final:'Rooftop • Victory ceremony'})[phase]}</b><div class=row><b>${host?'Host':esc(r.name)}${r.team?' • '+esc(r.team):''} • Room ${r.code}</b><small>${lobby?r.total+(r.total===1?' round • ':' rounds • ')+r.seconds+'s':'Round '+r.round+' / '+r.total}</small></div>
+${lobby?`<section style="display:flow-root">${host?qr(location.origin+'/' +'?room='+r.code):''}<b>Join at ${esc(location.host)}</b><div class=code>${r.code}</div><p>${host?'Project this code. Start when everyone is in.':'You’re in! Wait for the host to start.'}</p>Type one term at a time. ${ruleText(r)}</section>`:final?'<b>Mission complete</b><h2 id=winner></h2>':`<h2>${esc(r.prompt)}</h2>`}
+${r.phase==='paused'?'<h2>Paused · '+Math.ceil(r.left/1000)+'s</h2>':''}
+${live||review?'<b id=rules>'+esc(r.mode)+' · '+esc(info[r.mode])+'</b>':''}
+${r.host?controlsUI(r):''}
 ${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
-${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=found></div>`}`:''}
-${host&&!final?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
+${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
+${host&&!final&&r.phase!=='paused'?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
 <div class=grid style="margin-top:0;align-items:start"><section><b id=heading></b><div id=medals>${(r.badges||[]).map(x=>'★ '+esc(x)).join(' · ')}</div><div id=scores></div></section>
-${review?`<section><b>Packet report</b><p>Numbers show how many ${r.teams?'teams':'players'} found each answer. Lightning marks shared answers. Outlined answers are yours.</p>${r.results.map(x=>`<span class="${x.count>1?'shared ':''}${x.mine?'mine ':''}${x.count?'':'dim'}">${esc(x.word)} · <strong>${x.count||'missed'}</strong></span>`).join('')}</section>`:''}</div>
+${review?reviewCards(r):''}</div>
 ${final?'<button onclick="sessionStorage.removeItem(\'pp\');location.href=\'/\'">Play again</button>':''}`
+if($('reports'))$('reports').ontoggle=()=>{if($('reports')?.open)reports()}
 if(phase==='judge'){
  app.querySelector('.grid').remove()
  $('advance')?.remove()
@@ -446,6 +715,7 @@ if(phase==='judge'){
 if($('advance'))$('advance').onclick=()=>send(live?'end':'next')
 if($('guess')){$('guess').onsubmit=e=>{e.preventDefault();send('guess',{answer:$('answer').value})};$('answer').focus()}
 }
+if(host)hostUpdate(r);else if(live)playerPower(r)
 if(phase==='judge')return
 if($('advance'))$('advance').disabled=!r.players.length
 if(final)$('winner').textContent=r.players.filter(x=>x.score===r.players[0].score).map(x=>x.name).join(' + ')+' • '+r.players[0].score+' pts'
@@ -454,7 +724,7 @@ const scoreKey=JSON.stringify(r.players)
 if(lastScores!==scoreKey){
 const previous=lastScores?JSON.parse(lastScores):[]
 if(live&&previous.length&&r.players.some(p=>p.n>previous.find(x=>x.name===p.name)?.n))burst=performance.now()
-$('scores').innerHTML=r.players.map((p,i)=>`<div class="row ${previous[i]?.name!==p.name||previous[i]?.n!==p.n?'up':''}" style="padding:9px 0;border-bottom:1px solid #403d60"><div class=identity style="color:${hues[p.tint]||hues[0]}">${sprite(p.icon,p.tint)}${esc(p.name)}${p.team?' • '+esc(p.team):''}<small>${esc((p.members||p.badges||[]).join(' · '))}</small></div><strong>${lobby?'Ready':live?p.n:(review?'+'+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
+$('scores').innerHTML=r.players.map((p,i)=>`<div class="row ${previous[i]?.name!==p.name||previous[i]?.n!==p.n?'up':''}" style="padding:9px 0;border-bottom:1px solid #403d60"><div class=identity style="color:${hues[p.tint]||hues[0]}">${sprite(p.icon,p.tint)}${esc(p.name)}${p.team?' • '+esc(p.team):''}<small>${esc((p.members||p.badges||[]).join(' · '))}</small></div><strong>${lobby?'Ready':live?r.hidden?'Hidden':p.n:(review?(p.gain>=0?'+':'')+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
 lastScores=scoreKey
 }
 if($('found')&&lastFound!==JSON.stringify(r.found)){
@@ -469,14 +739,14 @@ $('found').innerHTML=r.found.map(x=>'<span>'+esc(x)+'</span>').join('')
 if($('feedback')&&r.message){$('feedback').textContent=r.message;cue(r.message==='Packet captured!'?[554,831]:r.message.startsWith('Sent')?[440,440]:[247,165])}
 tick()
 }
-function tick(){if($('clock')){let t=Math.max(0,(deadline-Date.now())/1000);if(t<=5&&warned!==Math.ceil(t)){warned=Math.ceil(t);cue([t<1?880:550])}$('clock').textContent=Math.ceil(t)+'s';$('bar').value=t;$('guess')?.querySelector('button').toggleAttribute('disabled',!t)}}
+function tick(){if($('boost'))$('boost').textContent=boostEnd>Date.now()?'2× • '+Math.ceil((boostEnd-Date.now())/1000)+'s':'';if($('clock')){let t=Math.max(0,(deadline-Date.now())/1000);if(t<=5&&warned!==Math.ceil(t)){warned=Math.ceil(t);cue([t<1?880:550])}$('clock').textContent=Math.ceil(t)+'s';$('bar').value=t;$('guess')?.querySelector('button').toggleAttribute('disabled',!t)}}
 let expired=false,timer,failures=0,hostView=false
 const backlog=[]
 function schedule(){
  clearTimeout(timer)
  if(expired||!room||phase==='final'||document.hidden)return
  // Check more frequently on the projector. Students sync immediately on each answer.
- let delay=hostView?2200:phase==='live'?5500:phase==='judge'?4500:3500
+ let delay=hostView?2200:phase==='live'?4100:phase==='paused'?1500:phase==='lobby'||phase==='review'?2000:3500
  if(phase==='live')delay=Math.min(delay,Math.max(350,deadline-Date.now()+100))
  if(failures)delay=Math.min(18000,1000*2**failures)
  timer=setTimeout(()=>send('poll'),delay+Math.random()*220)
@@ -484,25 +754,25 @@ function schedule(){
 async function send(action,data={}){
  if(busy){
  if(action==='guess'&&!backlog.some(q=>q.data.answer===data.answer))backlog.push({action,data,stamp})
- else if(['judge','next','end'].includes(action))queued={action,data,stamp}
+ else if(action!=='poll')queued={action,data,stamp}
  return
  }
  busy=true;clearTimeout(timer)
  const start=Date.now()
  try{
- const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...room,action,...data}),signal:AbortSignal.timeout(10000)})
+ const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...room,action,...data,auth:action==='create'?sessionStorage.teacher:undefined}),signal:AbortSignal.timeout(10000)})
  const r=await res.json()
  if(r.error){
  if(room&&['Session expired.','Session expired. Return home.','Room missing or expired.'].includes(r.error)){
  expired=true;backlog.length=0;queued=false;sessionStorage.removeItem('pp');room=null;location.replace('/');return
  }
- throw Error(r.error)
+ if(r.error.startsWith('Sign in')&&!room)login();say(r.error);return
  }
  failures=0;hostView=r.host
- room={code:r.code,id:r.id,round:r.round};sessionStorage.pp=JSON.stringify(room)
+ room={code:r.code,id:r.id,round:r.round,attempt:r.attempt};sessionStorage.pp=JSON.stringify(room)
  deadline=Date.now()+r.left-Math.min(400,(Date.now()-start)/2)
  say('');render(r)
- if(action==='guess'&&$('answer')){if($('answer').value===data.answer)$('answer').value='';$('answer').focus()}
+ if(action==='adjust'&&$('privateReport'))$('privateReport').replaceChildren();if(action==='adjust'&&$('reports'))$('reports').open=false; if(action==='guess'&&$('answer')){if($('answer').value===data.answer)$('answer').value='';$('answer').focus()}
  }catch(e){
  failures++
  say((navigator.onLine?e.message:'Offline.')+(room?' Reconnecting…':' Try again.'))
