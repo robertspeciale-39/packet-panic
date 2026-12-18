@@ -10,6 +10,31 @@ A classroom word race for phones, Chromebooks and a projector. One teacher hosts
 4. Stop projecting, open Host a game and enter the PIN. Share only the six-digit room code or QR with students. Hosting is disabled while the PIN is missing. Sign-in lasts eight hours in this tab. Choose Sign out on the dashboard when finished. Never duplicate the teacher tab for students.
 5. Everyone using the teacher PIN shares the same library and reports. Changing the PIN and redeploying invalidates old dashboard credentials. Existing room sessions remain usable until they expire.
 
+## Phase 2H • Rapid Fire library
+
+1. Sign in as the teacher and open Match → Choose a bank → Rapid Fire. Choose the full set or one of three 10-question sections. Selecting a built-in resets the timer to 30 seconds and selects 10 rounds. Choose 30 rounds for a full set, or change the time after selection.
+2. Choose Preview prompts & answers to inspect the bank, then Create room. A full bank with Shuffle and 10 rounds draws ten prompts from the entire set. In file order plays the first ten.
+3. Under Banks, search by title, topic or prompt. Play loads the match setup, Copy opens an editable draft, and CSV downloads the entire bank. Download selected CSV under Match exports the selected section.
+4. To build a mixed review, check one to four sections across banks and choose Edit selected mix. Name your copy and save it. A saved bank uses your private library. To store teacher-approved terms, play a saved copy with review and saving enabled.
+5. Built-ins are read-only. Their contents ship with the public source code. Use these open-ended prompts as practice and allow teacher review for reasonable synonyms outside the lists. These are original classroom review prompts, independent of exam providers and competitions.
+
+| Bank | First 10 | Second 10 | Last 10 |
+|---|---|---|---|
+| Networking Fundamentals | Connections & layouts | Everyday networking | Gear & troubleshooting |
+| OSI Model | Layer jobs | Protocols & ports | Connected devices |
+| Cybersecurity Fundamentals | Threats & scams | Personal protection | Security habits |
+| CompTIA Security+ | Risks & safeguards | Identity & data | Response & recovery |
+| CompTIA Network+ | Infrastructure | Troubleshooting | Services & operations |
+| CompTIA A+ | Devices & support | Repair & maintenance | User support |
+| CompTIA Linux+ | Terminal basics | Systems & services | Administration |
+| Windows Administration | Desktop tools | Administration | Troubleshooting |
+| CyberPatriot | Team readiness | System checks | Defensive review |
+| National Cyber League | Evidence & clues | Files & messages | Analysis & teamwork |
+| AP Cybersecurity | Assets & privacy | Trust & access | Impact & response |
+| Computer Hardware | Inside the PC | Components & upgrades | Builds & diagnostics |
+
+Run `node check-banks.js` in a local checkout to check CSV round trips, accepted spellings, aliases and scores for every built-in round.
+
 ## Run a class
 
 - **Match** starts in Classic. Try 10 shuffled prompts at 30 seconds with individual play. For groups, choose two to six teams. A team scores each term once. Teams count as one finder.

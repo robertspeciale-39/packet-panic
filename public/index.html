@@ -117,7 +117,16 @@ textarea{width:100%;background:#070c21;border:1px solid #7566ac;color:white;font
 #app section,#app details{min-width:0}
 @media(max-width:650px){.fields{display:block}.tabs{gap:5px}.tabs button{font-size:12px;padding:10px 2px;letter-spacing:0}}
 @media(prefers-reduced-motion:reduce){.tier{animation:none}}
-</style>
+#collection{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:14px;margin-bottom:18px}
+ #collection article{background:#111832;border:1px solid #514878;padding:16px;min-width:0}
+ #collection h3{font-size:19px;text-transform:none;letter-spacing:0;margin:4px 0}
+ #collection label{font-size:15px;cursor:pointer}
+ #collection article:has(input:checked){border-color:#75ffe1}
+ #collection .packActions{display:flex;flex-wrap:wrap;gap:4px}
+ #collection button:first-child{background:#79ffdf;color:#090922}
+ #bankPreview{max-height:44vh;overflow:auto}
+ #packControls p{font-size:14px;color:#cbc3fa}
+ </style>
 <canvas id=stage width=480 height=270 aria-hidden=true></canvas>
 <div id=soundbar><button id=track aria-pressed=false>♫ Music</button><button id=fx aria-pressed=false>◖ Effects</button></div><nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
 <script>
@@ -331,11 +340,15 @@ async function setup(){
  return
  }
  try{
- const data=await api('library');banks=data.banks;historyRows=data.history
+ const data=await api('library');banks=data.banks;historyRows=data.history;catalog=data.catalog||[]
  app.innerHTML=`<div class=row><b>Teacher console</b><button class="mini" id=logout>Sign out</button></div>
  <div class="tabs"><button data-tab="match">Match</button><button data-tab="library">Banks</button><button data-tab="history">History</button></div>
  <div id=match><section><b>01 • Question bank</b><h2>Build your match</h2>
  <label>Choose a bank<select id=bankSel></select></label>
+ <div id=packControls hidden><label>Practice set<select id=sectionSel></select></label>
+ <details id=outline><summary>Preview prompts & answers</summary><div id=bankPreview></div></details>
+ <button class=mini id=downloadSelection>Download selected CSV</button>
+ <p>Built-in • 10 rounds at 30 seconds by default. Edit or save makes a copy for your class.</p></div>
  <details><summary>Upload a CSV or download a template</summary>
  <input type=file id=file accept=".csv" aria-label="Custom question bank">
  <a id=template>Blank CSV</a> · <a href="/bank.csv" download>Starter CSV</a></details>
@@ -359,7 +372,12 @@ async function setup(){
  ${Object.entries(powerInfo).map(([x,y])=>'<label class=check><input type=checkbox name=perk value="'+x+'">'+x+' · '+y+'</label>').join('')}
  <p>Random draws from the five special rounds before Final Boss. Final Boss overrides the last round. Wrong-answer costs apply after bonuses, once per distinct rejected guess per student.</p>
  </details><button id=create disabled>Create room →</button></section></div>
- <div id=library hidden><section><b>Question banks</b><h2>Library</h2><p>Check saved banks to combine them into an editable copy. Maximum 40 questions.</p>
+ <div id=library hidden><section><b>Rapid Fire • 360 prompts</b><h2>Built-in banks</h2>
+ <p>Play a bank or check up to four 10-question sections to build a custom mix. Original practice questions for class review.</p>
+ <input id=filterPacks type=search placeholder="Search banks, topics or prompts" aria-label="Search built-in banks">
+ <div id=collection></div><p id=noPacks hidden>No matches. Try a different keyword.</p>
+ <div class=row><b id=mixCount>0 / 40</b><button id=resetMix class=mini>Clear selections</button></div>
+ <button id=mix disabled>Edit selected mix</button></section><section><b>Question banks</b><h2>Library</h2><p>Check saved banks to combine them into an editable copy. Maximum 40 questions.</p>
  <div id=bankList></div><div class=fields><button id=newBank>New bank</button><button class=alt id=combine>Combine checked</button></div></section>
  <section id=editor hidden></section></div>
  <div id=history hidden></div>`
@@ -370,9 +388,9 @@ async function setup(){
  $('moderate').onchange=learnState
  $('file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return
- $('bankSel').value='custom';load(await f.text());learnState()
+ const req=++deckRequest;deck=null;$('create').disabled=true;$('bankSel').value='custom';$('packControls').hidden=true;learnState();const raw=await f.text();if(req===deckRequest)load(raw)
  }
- $('editNow').onclick=()=>{if(deck){tab('library');edit(deck,currentBank())}}
+ $('editNow').onclick=()=>{if(deck){if(builtIn())return copyBuilt(catalog.indexOf(builtIn()),$('sectionSel').value);tab('library');edit(deck,currentBank())}}
  $('newBank').onclick=()=>edit([])
  $('combine').onclick=()=>{
  const selected=Array.from(document.querySelectorAll('[name=merge]:checked'),el=>banks[+el.value])
@@ -382,7 +400,7 @@ async function setup(){
  edit(combined)
  }
  $('create').onclick=makeRoom
- tab('match');drawBanks();drawHistory();await selectDeck()
+ tab('match');catalogCards();drawBanks();drawHistory();await selectDeck()
  }catch(e){if(e.message.includes('Sign in'))login();error(e)}
 }
 function tab(name){
@@ -395,12 +413,80 @@ function learnState(){
  const review=$('moderate').value==='yes'
  $('reviewNote').hidden=!review;$('learnRow').hidden=!review||!currentBank()
 }
-async function selectDeck(){
- const b=currentBank()
+
+// Built-ins are served only after teacher sign-in. Copies are the only editable version.
+let catalog=[],deckRequest=0
+function builtIn(){
+ const id=$('bankSel').value
+ return id.startsWith('built-')?catalog[Number(id.slice(6))]:null
+}
+function entryDeck(pack,part){
+ return part==='all'?pack.deck:pack.deck.slice(10*Number(part),10*Number(part)+10)
+}
+function setSection(){
+ const pack=builtIn()
+ if(!pack)return
+ const subset=entryDeck(pack,$('sectionSel').value)
+ load(csv(asRows(subset),false))
+ $('rounds').value=10
+ $('time').value=30
+ $('bankPreview').innerHTML=subset.map(q=>'<details><summary>'+esc(q.prompt)+'</summary>'+q.answers.map(a=>'<span>'+esc(a[0])+'</span>').join('')+'</details>').join('')
+ $('outline').open=false
+}
+function selectBuilt(i,part='all'){
+ tab('match');$('bankSel').value='built-'+i;selectDeck(part);scrollTo(0,0)
+}
+function copyBuilt(i,part='all'){
+ const p=catalog[i]
+ tab('library')
+ edit(entryDeck(p,part))
+ $('title').value=p.title+' • '+(part==='all'?'My copy':p.sections[+part])
+ $('subject').value=p.subject
+}
+function catalogCards(){
+ $('collection').innerHTML=catalog.map((p,i)=>`<article data-pack="${i}"><small>${esc(p.subject)} · 30</small>
+ <h3>${esc(p.title)}</h3>
+ <div class=packActions><button class=mini onclick="selectBuilt(${i})">Play</button><button class=mini onclick="copyBuilt(${i})">Copy</button><button class=mini onclick="download(catalog[${i}].title,asRows(catalog[${i}].deck))">CSV</button></div>
+ ${p.sections.map((name,k)=>`<label class=check><input name=part type=checkbox value="${i}:${k}">${esc(name)}</label>`).join('')}</article>`).join('')
+ $('filterPacks').oninput=()=>{
+ const s=$('filterPacks').value.trim().toLowerCase()
+ for(const el of $('collection').children){
+ const p=catalog[el.dataset.pack]
+ el.hidden=![p.title,p.subject,...p.sections,...p.deck.map(q=>q.prompt)].join(' ').toLowerCase().includes(s)
+ }
+ $('noPacks').hidden=!!$('collection').querySelector('article:not([hidden])')
+ }
+ $('collection').onchange=()=>{
+ const n=$('collection').querySelectorAll('input:checked').length
+ $('mixCount').textContent=n*10+' / 40'
+ $('mix').disabled=!n||n>4
+ }
+ $('mix').onclick=()=>{
+ const parts=Array.from($('collection').querySelectorAll('input:checked'),e=>e.value.split(':'))
+ if(!parts.length||parts.length>4)return
+ const qs=parts.flatMap(([i,k])=>entryDeck(catalog[i],k))
+ edit(qs);$('title').value='My rapid-fire mix';$('subject').value='Review'
+ }
+ $('resetMix').onclick=()=>{
+ for(const el of $('collection').querySelectorAll('input'))el.checked=false
+ $('collection').onchange()
+ }
+ $('sectionSel').onchange=setSection
+ $('downloadSelection').onclick=()=>download(builtIn().title+' - '+deck.length,asRows(deck))
+}
+async function selectDeck(part='all'){
+ const req=++deckRequest
+ const b=currentBank(),pack=builtIn()
+ deck=null;$('create').disabled=true;$('preview').textContent=''
  $('file').value='';learnState()
+ $('packControls').hidden=!pack
+ if(pack){
+ $('sectionSel').innerHTML='<option value="all">Full bank · 30 prompts</option>'+pack.sections.map((x,i)=>'<option value="'+i+'">'+esc(x)+' · 10</option>').join('')
+ $('sectionSel').value=typeof part==='string'?part:'all'
+ return setSection()
+ }
  if(b)return load(csv(asRows(b.deck),false))
- $('create').disabled=true
- try{const data=await(await fetch('/bank.csv')).text();if($('bankSel').value==='starter')load(data)}catch{say('Upload a CSV to continue.')}
+ try{const response=await fetch('/bank.csv');const data=await response.text();if(req===deckRequest&&$('bankSel').value==='starter')load(data)}catch{if(req===deckRequest)say('Upload a CSV to continue.')}
 }
 function makeRoom(){
  if(!deck)return
@@ -411,7 +497,7 @@ function makeRoom(){
  source:currentBank()?.id,remember:$('learn').checked,options:{mode:$('mode').value,boss:$('boss').checked,solo:+$('solo').value,pool:+$('pool').value,split:$('split').value==='yes',penalty:+$('penalty').value,rarity:$('rarity').checked,powers:Array.from(document.querySelectorAll('[name=perk]:checked'),el=>el.value)}})
 }
 function drawBanks(){
- $('bankSel').innerHTML='<option value=starter>Starter • Cybersecurity</option><option value=custom disabled>Uploaded CSV</option>'+banks.map(b=>'<option value="'+b.id+'">'+esc(b.subject)+' • '+esc(b.title)+'</option>').join('')
+ $('bankSel').innerHTML='<option value=starter>Starter • Cybersecurity</option><option value=custom disabled>Uploaded CSV</option><optgroup label="Rapid Fire • Built in">'+catalog.map((p,i)=>'<option value="built-'+i+'">'+esc(p.title)+'</option>').join('')+'</optgroup><optgroup label="My saved banks">'+banks.map(b=>'<option value="'+b.id+'">'+esc(b.subject)+' • '+esc(b.title)+'</option>').join('')+'</optgroup>'
  $('bankList').innerHTML=banks.map((b,i)=>`<div class=entry><label class=check><input type=checkbox name=merge value="${i}">${esc(b.subject)} / ${esc(b.title)} · ${b.deck.length}</label>
  <button class=mini onclick="choose(${i})">Use</button> <button class=mini onclick="edit(banks[${i}].deck,banks[${i}])">Edit</button> <button class=mini onclick="download('Bank',asRows(banks[${i}].deck))">CSV</button> <button class=mini onclick="dropBank(${i})">Delete</button></div>`).join('')||'<p>Start a new bank or upload a CSV under Match, then choose Edit or save.</p>'
 }

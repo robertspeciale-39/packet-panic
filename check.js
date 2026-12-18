@@ -28,7 +28,7 @@ async function main(){
  ]){
  const h=await call('create',{auth,...base,options:{mode,...options}})
  const host={code:h.code,id:h.id,round:0,attempt:0}
- const [a,b,c]=await Promise.all(['Byte','Patch','Spare'].map(name=>call('join',{code:h.code,name})))
+ const [a,b,c]=await Promise.all(['Byte_test_8721','Patch_test_5493','Spare'].map(name=>call('join',{code:h.code,name})))
  await call('report',a,true)
  await call('lock',{...host,locked:true})
  await call('join',{code:h.code,name:'extra'},true)
@@ -44,8 +44,8 @@ async function main(){
  const student=await call('guess',{...b,answer:'a'})
  if(mode==='Blackout')assert(student.players.every(g=>g.n===null))
  const round=await call('end',host)
- assert.equal(round.players.find(x=>x.name==='Byte').gain,expected,mode)
- await call('adjust',{...host,target:'Byte',delta:7})
+ assert.equal(round.players.find(x=>x.name==='Byte_test_8721').gain,expected,mode)
+ await call('adjust',{...host,target:'Byte_test_8721',delta:7})
  const final=await call('next',host)
  assert.equal(final.players[0].score,expected+7)
  const report=await call('report',host)
@@ -54,7 +54,7 @@ async function main(){
  for(const power of ['Firewall','Overclock','Zero Day','Redundancy','Packet Sniffer']){
  const h=await call('create',{auth,...base,options:{powers:[power]}})
  const {code}=h
- const a=await call('join',{code,name:'Byte'}),b=await call('join',{code,name:'Patch'})
+ const a=await call('join',{code,name:'Byte_test_8721'}),b=await call('join',{code,name:'Patch_test_5493'})
  await call('next',h)
  for(const x of [a,b,h]){x.round=x.attempt=1}
  for(const answer of ['a','b'])await call('guess',{...a,answer})
@@ -85,7 +85,7 @@ async function main(){
  }finally{Date.now=clock}
  const lib=await call('library',{auth})
  assert.equal(lib.history.length,9)
- assert(!/Byte|Patch/.test(JSON.stringify(lib)))
+ assert(!/Byte_test_8721|Patch_test_5493/.test(JSON.stringify(lib)))
  const h=await call('create',{auth,...base,teams:4,review:true})
  const all=await Promise.all(Array.from({length:40},(_,i)=>call('join',{code:h.code,name:'Player'+i})))
  await call('next',h)
