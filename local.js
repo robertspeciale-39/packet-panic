@@ -9,6 +9,10 @@ require('http').createServer(async(req,res)=>{
  try{req.body=JSON.parse(s)}catch{req.body={}}
  return game(req,res)
  }
+ if(/^\/fonts\/(?:Jersey10-Regular|ChakraPetch-(?:Regular|Bold))\.woff$/.test(path)){
+ res.setHeader('Content-Type','font/woff')
+ return res.end(fs.readFileSync(__dirname+'/public'+path))
+ }
  const file={'/hideout.png':'hideout.png','/':'index.html','/bank.csv':'bank.csv'}[path]
  if(typeof file!=='string'){res.statusCode=404;return res.end()}
  res.setHeader('Content-Type',file==='hideout.png'?'image/png':file==='index.html'?'text/html; charset=utf-8':'text/csv')
