@@ -372,7 +372,7 @@ async function setup(){
  ${Object.entries(powerInfo).map(([x,y])=>'<label class=check><input type=checkbox name=perk value="'+x+'">'+x+' · '+y+'</label>').join('')}
  <p>Random draws from the five special rounds before Final Boss. Final Boss overrides the last round. Wrong-answer costs apply after bonuses, once per distinct rejected guess per student.</p>
  </details><button id=create disabled>Create room →</button></section></div>
- <div id=library hidden><section><b>Rapid Fire • 360 prompts</b><h2>Built-in banks</h2>
+ <div id=library hidden><section><b>Rapid Fire • ${catalog.reduce((n,p)=>n+p.deck.length,0)} prompts</b><h2>Built-in banks</h2>
  <p>Play a bank or check up to four 10-question sections to build a custom mix. Original practice questions for class review.</p>
  <input id=filterPacks type=search placeholder="Search banks, topics or prompts" aria-label="Search built-in banks">
  <div id=collection></div><p id=noPacks hidden>No matches. Try a different keyword.</p>

@@ -31,7 +31,10 @@ A classroom word race for phones, Chromebooks and a projector. One teacher hosts
 | CyberPatriot | Team readiness | System checks | Defensive review |
 | National Cyber League | Evidence & clues | Files & messages | Analysis & teamwork |
 | AP Cybersecurity | Assets & privacy | Trust & access | Impact & response |
+| Family Geography | U.S. Road Trip | Passport Rush | Planet Explorer |
 | Computer Hardware | Inside the PC | Components & upgrades | Builds & diagnostics |
+
+For family game night, choose **Family Geography** under Match. Select a 10-question section or shuffle the 30 prompts. The [standalone CSV](Packet-Panic-Family-Geography.csv) is available for custom games. Some open categories allow more valid answers than the lists can hold. Enable teacher review to credit extra answers.
 
 Run `node check-banks.js` in a local checkout to check CSV round trips, accepted spellings, aliases and scores for every built-in round.
 

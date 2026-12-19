@@ -106,7 +106,7 @@ function cleanDeck(deck){
 }
 async function library(b){
  teacher(b.auth)
- if(b.action==='library')return {catalog:require('../curriculum.json'),banks:await updateStore('banks'),history:await updateStore('history')}
+ if(b.action==='library')return {catalog:[...require('../curriculum.json'),require('../family-geography.json')],banks:await updateStore('banks'),history:await updateStore('history')}
  if(b.action==='eraseHistory'){await updateStore('history',()=>[]);return {history:[]}}
  const banks=await updateStore('banks',list=>{
  const prev=list.find(x=>x.id===b.bankId)

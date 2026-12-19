@@ -15,7 +15,9 @@ async function call(action,b={}){
 async function verify(){
  const {auth}=await call('login',{pin:process.env.TEACHER_PIN})
  const {catalog}=await call('library',{auth})
- assert.equal(catalog.length,12)
+ assert.equal(catalog.length,13)
+ const family=catalog.find(p=>p.title==='Family Geography')
+ assert.deepEqual(parse(fs.readFileSync(__dirname+'/Packet-Panic-Family-Geography.csv','utf8')),family.deck)
  const unique=new Set()
  let total=0,forms=0
  for(const {title,deck,sections} of catalog){
