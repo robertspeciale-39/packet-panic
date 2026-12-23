@@ -33,6 +33,39 @@ async function main(){
  assert.equal((await guess('Evrest')).suggestion,'Everest')
  assert.equal((await call('guess',{code:p.code,id:p.id,round:1,attempt:1,answer:'Evrest',original:true})).message,'Sent for teacher review.')
  }
+ {
+ const match=require('./lib/grading')
+ const groups=[['Firewall'],['VPN'],['Switch'],['City'],['Everest'],['Encryption']]
+ assert.equal(match(groups,'firewalls','Strict'),undefined)
+ assert.equal(match(groups,'Firewal','Strict'),undefined)
+ for(const [word,index] of [['firewalls',0],['virtual private network',1],['switches',2],['cities',3]]){
+  const found=match(groups,word)
+  assert(found.credit);assert.equal(found.index,index)
+ }
+ assert(!match(groups,'enkription','Standard'))
+ assert.equal(match(groups,'enkription','Forgiving').index,5)
+ assert(!match([['Port 443'],['DNS']],'Port 444','Forgiving'))
+ assert(!match([['USA'],['US']],'United States'))
+ assert.equal(match([['USA'],['US']],'US').index,1)
+ const h=await call('create',{auth,seconds:30,challenges:true,options:{tolerance:'Strict',penalty:10},deck:[{prompt:'Sample',answers:groups}]})
+ const players=await Promise.all(['First','Second'].map(name=>call('join',{code:h.code,name})))
+ await call('next',h)
+ const [host,a,b]=[h,...players].map(x=>({id:x.id,code:h.code,round:1,attempt:1}))
+ const miss=await call('guess',{...a,answer:'Firewal'})
+ assert.deepEqual(miss.eligible,['firewal'])
+ await call('challenge',{...b,answer:'Firewal'},true)
+ assert.deepEqual((await call('challenge',{...a,answer:'Firewal'})).eligible,[])
+ await call('challenge',{...a,answer:'Firewal'})
+ for(const p of [a,b])await call('guess',{...p,answer:'Switches'})
+ const judge=await call('end',host)
+ assert.deepEqual(judge.pending,[{word:'firewal',n:1,recommended:0}])
+ assert(!(await call('poll',b)).pending)
+ await call('judge',{...host,choices:[0]})
+ const report=await call('report',host)
+ assert.equal(report.settings.options.tolerance,'Strict')
+ assert.equal(report.stats.find(x=>x.name==='First').score,140)
+ assert.deepEqual(report.log[0].improvements,[{word:'switches',n:2,target:'Switch'}])
+ }
  const save=await call('saveBank',{auth,deck,title:'Alpha',subject:'OSi'})
  const bank=save.banks[0]
  await call('deleteBank',{auth,bankId:bank.id,rev:'stale'},true)

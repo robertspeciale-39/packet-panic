@@ -38,6 +38,18 @@ For family game night, choose **Family Geography** under Match. Select a 10-ques
 
 Run `node check-banks.js` in a local checkout to check CSV round trips, accepted spellings, aliases and scores for every built-in round.
 
+## Phase 2J • Grading and challenges
+
+Choose **Spelling tolerance** before hosting. Exact answers and saved aliases always take priority.
+
+- **Strict** accepts only those spellings. Case and extra spaces are ignored.
+- **Standard** (default) credits unambiguous curated synonyms and common plurals. A unique first word such as Rocky or a one-edit typo such as Firewal gets a private suggestion. Students tap Capture or keep the original. Suggestions alone do not cost points.
+- **Forgiving** also suggests corrections up to two edits away when both terms have at least seven characters. Fuzzy matching skips numeric guesses and guesses shorter than four characters.
+
+Under **Unmatched answers**, choose **Bank only**, **Student challenges only**, or automatic **Teacher review before scoring**. In challenge mode, students open **Challenge a rejected answer** and tap a term before the clock expires. Only challenged terms go to review. Limits are eight per player and 80 distinct terms per round. Review suggestions use Forgiving matching even in Strict games. You decide whether to accept each one. An approved challenge removes the rejection penalty and counts the answer once. It does not restore a broken streak.
+
+Open the private session report for **Answer bank improvements**. It lists up to 30 terms rejected for two or more players per round, with suggested matches where available. The results CSV includes this table. Recommendations never edit a bank automatically. Use the saved bank editor for permanent changes or enable saving teacher approvals on a saved bank.
+
 ## Run a class
 
 - **Match** starts in Classic. Try 10 shuffled prompts at 30 seconds with individual play. For groups, choose two to six teams. A team scores each term once. Teams count as one finder.

@@ -47,7 +47,7 @@ function units(r){
 }
 function closeRound(r){
  if(r.phase!=='live')return
- if(r.review&&r.pending?.length){r.phase='judge';return}
+ if((r.review||r.challenges)&&r.pending?.length){r.phase='judge';return}
  finish(r)
 }
 function judge(r,choices){
@@ -156,7 +156,7 @@ const powers=['Firewall','Overclock','Packet Sniffer','Redundancy','Zero Day']
 const modes=['Classic','Overclock','Sudden Death','Zero Day','Network Storm','Blackout','Final Boss']
 function settings(o={}){
  const int=(v,a,b,d)=>Number.isInteger(v)&&v>=a&&v<=b?v:d
- return {solo:int(o.solo,1,1000,150),pool:int(o.pool,0,1000,100),penalty:int(o.penalty,0,100,0),
+ return {tolerance:['Strict','Forgiving'].includes(o.tolerance)?o.tolerance:'Standard',solo:int(o.solo,1,1000,150),pool:int(o.pool,0,1000,100),penalty:int(o.penalty,0,100,0),
  rarity:o.rarity===true,split:o.split!==false,powers:powers.filter(x=>o.powers?.includes(x)),
  mode:[...modes,'Random'].includes(o.mode)?o.mode:'Classic',boss:o.boss===true}
 }
@@ -225,6 +225,7 @@ function finish(r){
  for(const p of r.players)for(const word of p.miss)wrong.set(word,(wrong.get(word)||0)+1)
  r.log.push({round:r.i+1,prompt:q.prompt,mode:r.mode,
  missed:q.answers.filter((_,i)=>!counts[i]).map(a=>a[0]),
+ improvements:[...wrong].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([word,n])=>({word,n,target:q.answers[recommend(q,word)]?.[0]})),
  wrong:[...wrong].sort((a,b)=>b[1]-a[1]).slice(0,15),
  entries:r.players.map(p=>({name:p.name,team:squads[p.team]||'',correct:p.hits.length,unique:p.hits.filter(i=>counts[i]===1).length,incorrect:p.miss.length,points:r.teams?null:p.gain}))})
 }
@@ -279,7 +280,7 @@ function report(r){
  for(const k of ['correct','incorrect','unique'])x[k]+=row[k]
  x.rounds++;all.set(row.name,x)
  }
- return {settings:{options:r.options,source:r.source,remember:r.remember,review:r.review,teams:r.teams,seconds:r.seconds},log:r.log,stats:[...all.values()].map(x=>({...x,score:r.teams?null:r.players.find(p=>p.name===x.name)?.score??null})),
+ return {settings:{options:r.options,source:r.source,remember:r.remember,review:r.review,challenges:r.challenges,teams:r.teams,seconds:r.seconds},log:r.log,stats:[...all.values()].map(x=>({...x,score:r.teams?null:r.players.find(p=>p.name===x.name)?.score??null})),
  standings:units(r).map(g=>({name:g.name,score:g.score})),deck:r.deck}
 }
 function view(r,id){
@@ -287,11 +288,12 @@ function view(r,id){
  check(host||me,'Session expired. Return home.')
  const judging=host&&r.phase==='judge',hidden=r.mode==='Blackout'&&!host&&!show
  const skip=show&&!!r.log.at(-1)?.skipped
- return {host,teams:r.teams,team:squads[me?.team],review:r.review,badges:me?.badges,
+ return {host,teams:r.teams,team:squads[me?.team],review:r.review,challenges:r.challenges,badges:me?.badges,
  options:r.options,locked:r.locked,mode:r.mode,attempt:r.attempt,skip,hidden,
  notice:host?r.notice:undefined,roster:host?r.players.map(x=>x.name):undefined,
  used:me?.used,hint:me?.hint,boostLeft:Math.max(0,(me?.until||0)-(r.freeze||Date.now())),bonus:me?.bonus,
- pending:judging?r.pending.map(e=>({word:e.word,n:e.by.length})):undefined,
+ eligible:me&&r.challenges&&r.phase==='live'?me.miss.filter(w=>!r.pending.some(e=>norm(e.word)===w&&e.by.includes(id))):undefined,
+ pending:judging?r.pending.map(e=>({word:e.word,n:e.by.length,recommended:recommend(q,e.word)})):undefined,
  bank:judging?q.answers.map(a=>a[0]):undefined,
  phase:r.phase,round:r.i+1,total:r.deck.length,prompt:q?.prompt,seconds:r.duration||r.seconds,left:Math.max(0,r.end-(r.freeze||Date.now())),name:me?.name,found:me?.hits.map(i=>q.answers[i][0]),
  players:(r.phase==='lobby'?r.players:units(r)).map(g=>({name:g.name,team:squads[g.team],members:g.members?.map(m=>m.name),icon:g.icon||0,tint:g.tint||0,badges:g.badges||[],n:hidden?null:g.hits.length,score:g.score,gain:g.gain})).sort((a,b)=>b.score-a.score),
@@ -306,50 +308,38 @@ async function create(b,res){
  const code=String(randomInt(100000,1000000))
  const r={version:3,match:key(),options:settings(b.options),teams,points:Array(teams).fill(0),gains:Array(teams).fill(0),
  source:typeof b.source==='string'?b.source:'',remember:!!b.source&&b.remember===true,changes:[],log:[],locked:false,attempt:0,
- review:b.review===true,pending:[],host:id,deck,seconds,phase:'lobby',players:[],i:-1,end:0}
+ challenges:b.challenges===true&&b.review!==true,review:b.review===true,pending:[],host:id,deck,seconds,phase:'lobby',players:[],i:-1,end:0}
  if(await save('pp:'+code,url?null:undefined,JSON.stringify(r)))return res.json({...view(r,id),id,code})
  }
  throw Error('Retry room creation.')
 }
-// One insertion, deletion, substitution or adjacent swap. Protect short codes and numbers.
-function near(a,b){
- if(Math.abs(a.length-b.length)>1)return false
- if(a.length>b.length)return near(b,a)
- let i=0
- while(i<a.length&&a[i]===b[i])i++
- if(a.length<b.length)return a.slice(i)===b.slice(i+1)
- return a.slice(i+1)===b.slice(i+1)||
-  (a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2))
-}
-function suggest(groups,hits,word){
- if(word.length<4||!/^\p{L}[\p{L} '-]*$/u.test(word))return
- let match
- for(const [i,group] of groups.entries()){
-  if(!group.some(value=>{
-   const term=norm(value)
-   return term.startsWith(word+' ')||(term.length>=4&&!/\d/.test(term)&&near(word,term))
-  }))continue
-  if(match!==undefined)return
-  match=i
- }
- if(match!==undefined&&!hits.includes(match))return groups[match][0]
+const match=require('../lib/grading')
+function recommend(q,word){
+ const result=match(q.answers,word,'Forgiving')
+ return result?.index
 }
 function submit(r,p,answer,original){
  check(typeof answer==='string'&&answer.length<=60&&norm(answer),'Enter a term.')
- const i=r.deck[r.i].answers.findIndex(a=>a.some(s=>norm(s)===norm(answer)))
- if(i>=0){
+ const groups=r.deck[r.i].answers
+ const result=match(groups,answer,r.options.tolerance)
+ const i=result?.index
+ if(result?.credit){
  if(p.hits.includes(i))return 'Already captured.'
  hit(r,p,i);return 'Packet captured!'
  }
  if(p.miss.includes(norm(answer)))return 'Already submitted.'
  if(p.miss.length>=100)return 'Submission limit reached.'
- if(original!==true){
-  const suggestion=suggest(r.deck[r.i].answers,p.hits,norm(answer))
+ if(original!==true&&result&&!p.hits.includes(i)){
+  const suggestion=groups[i][0]
   if(suggestion)return {suggestion}
  }
  p.miss.push(norm(answer));p.chain=0
  if(!r.review)return 'Outside this answer bank. Try again.'
+ return queueReview(r,p,answer)
+}
+function queueReview(r,p,answer){
  let entry=r.pending.find(e=>norm(e.word)===norm(answer))
+ if(entry?.by.includes(p.id))return 'Already sent for review.'
  if((!entry&&r.pending.length>=80)||r.pending.filter(e=>e.by.includes(p.id)).length>=8)return 'Review queue full. Try a bank term.'
  if(!entry){entry={word:answer.trim(),by:[]};r.pending.push(entry)}
  entry.by.push(p.id);return 'Sent for teacher review.'
@@ -384,6 +374,10 @@ module.exports=async(req,res)=>{
  check(host||p,'Session expired.')
  if(action==='report'){check(host);return res.json(report(r))}
  if(r.phase==='live'&&Date.now()>=r.end){closeRound(r);dirty=true}
+ else if(action==='challenge'&&p&&r.challenges&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
+ check(typeof b.answer==='string'&&p.miss.includes(norm(b.answer)),'Challenge only your own rejected guesses.')
+ message=queueReview(r,p,norm(b.answer));dirty=message==='Sent for teacher review.'
+ }
  else if(action==='guess'&&p&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
  const result=submit(r,p,b.answer,b.original)
  if(result.suggestion){suggestion=result.suggestion;message='Did you mean '+suggestion+'?'}

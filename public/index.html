@@ -269,7 +269,7 @@ function qr(link){
 function reviewPanel(r){
  if(!r.host)return '<section><b>Teacher review</b><p>Stand by while your teacher checks answers.</p></section>'
  const options=r.bank.map((term,i)=>'<option value="'+i+'">Match '+esc(term)+'</option>').join('')
- return '<section><b>Teacher review</b><p>Pause screen sharing before opening student submissions. Accepted terms appear in the class report. Match a synonym to an existing answer to avoid double credit.</p><details><summary>Review '+r.pending.length+' unmatched terms</summary><form id="judge">'+r.pending.map((entry,i)=>'<label>'+esc(entry.word)+' ('+entry.n+')<select><option value="-1">Skip</option><option value="-2">Accept as new answer</option>'+options+'</select></label>').join('')+'<button>Finalize scores</button></form></details></section>'
+ return '<section><b>Teacher review</b><p>Pause screen sharing before opening student submissions. Accepted terms appear in the class report. Match a synonym to an existing answer to avoid double credit.</p><details><summary>Review '+r.pending.length+' unmatched terms</summary><form id="judge">'+r.pending.map((entry,i)=>'<label>'+esc(entry.word)+' ('+entry.n+')'+(entry.recommended==null?'':'<small>Suggested match • '+esc(r.bank[entry.recommended])+'</small>')+'<select><option value="-1">Skip</option><option value="-2">Accept as new answer</option>'+(entry.recommended==null?'':'<option value="'+entry.recommended+'">Suggested • '+esc(r.bank[entry.recommended])+'</option>')+options+'</select></label>').join('')+'<button>Finalize scores</button></form></details></section>'
 }
 function landing(){
 app.innerHTML=`<div class=grid><div>
@@ -365,7 +365,9 @@ async function setup(){
  <label>Seconds<input id=time type=number min=10 max=300 value=60></label>
  <label>Order<select id=order><option>Shuffle</option><option>In file order</option></select></label>
  <label>Play mode<select id=teams><option value="0">Individual</option>${[2,3,4,5,6].map(n=>'<option value="'+n+'">'+n+' teams</option>').join('')}</select></label></div>
- <label>Unmatched answers<select id=moderate><option value=no>Bank only</option><option value=yes>Teacher review before scoring</option></select></label>
+ <label>Spelling tolerance<select id=tolerance><option>Strict</option><option selected>Standard</option><option>Forgiving</option></select></label>
+ <small>Strict accepts saved spellings only. Standard credits known synonyms and plurals and suggests short names or one typo. Forgiving allows two typos in longer words.</small>
+ <label>Unmatched answers<select id=moderate><option value=no>Bank only</option><option value=challenge>Student challenges only</option><option value=yes>Teacher review before scoring</option></select></label>
  <label class=check id=learnRow hidden><input type=checkbox id=learn checked>Save approved terms to this saved bank</label>
  <p id=reviewNote hidden>Pause projection to review up to 8 submissions per player and 80 terms per round. Choose Edit or save before hosting to retain approved terms in the library. Approved terms appear in class results.</p></section>
  <section><b>02 • Rules</b><details id=arcade><summary>Classic scoring & arcade options</summary>
@@ -417,7 +419,7 @@ function tab(name){
 }
 function currentBank(){return banks.find(x=>x.id===$('bankSel').value)}
 function learnState(){
- const review=$('moderate').value==='yes'
+ const review=$('moderate').value!=='no'
  $('reviewNote').hidden=!review;$('learnRow').hidden=!review||!currentBank()
 }
 
@@ -500,8 +502,8 @@ function makeRoom(){
  for(const el of document.querySelectorAll('#match input[type=number]'))if(!el.checkValidity()){$('arcade').open=true;el.reportValidity();return}
  let d=deck.slice(),n=+$('rounds').value
  if(!$('order').selectedIndex)for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
- send('create',{seconds:+$('time').value,deck:d.slice(0,n),teams:+$('teams').value,review:$('moderate').value==='yes',
- source:currentBank()?.id,remember:$('learn').checked,options:{mode:$('mode').value,boss:$('boss').checked,solo:+$('solo').value,pool:+$('pool').value,split:$('split').value==='yes',penalty:+$('penalty').value,rarity:$('rarity').checked,powers:Array.from(document.querySelectorAll('[name=perk]:checked'),el=>el.value)}})
+ send('create',{seconds:+$('time').value,deck:d.slice(0,n),teams:+$('teams').value,challenges:$('moderate').value==='challenge',review:$('moderate').value==='yes',
+ source:currentBank()?.id,remember:$('learn').checked,options:{tolerance:$('tolerance').value,mode:$('mode').value,boss:$('boss').checked,solo:+$('solo').value,pool:+$('pool').value,split:$('split').value==='yes',penalty:+$('penalty').value,rarity:$('rarity').checked,powers:Array.from(document.querySelectorAll('[name=perk]:checked'),el=>el.value)}})
 }
 function drawBanks(){
  $('bankSel').innerHTML='<option value=starter>Starter • Cybersecurity</option><option value=custom disabled>Uploaded CSV</option><optgroup label="Rapid Fire • Built in">'+catalog.map((p,i)=>'<option value="built-'+i+'">'+esc(p.title)+'</option>').join('')+'</optgroup><optgroup label="My saved banks">'+banks.map(b=>'<option value="'+b.id+'">'+esc(b.subject)+' • '+esc(b.title)+'</option>').join('')+'</optgroup>'
@@ -558,12 +560,13 @@ async function reports(){
  rounds.push([x.round,x.skipped?'Skipped':x.mode,x.prompt,x.entries.filter(p=>p.correct+p.incorrect).length,x.entries.length,x.entries.reduce((n,p)=>n+p.correct,0),x.entries.reduce((n,p)=>n+p.incorrect,0),x.missed.join(' | '),x.wrong.map(([w,n])=>w+' ×'+n).join(' | ')])
  for(const p of x.entries)breakdown.push([x.round,x.prompt,p.name,p.team,p.correct,p.unique,p.incorrect,accuracy(p),p.points??''])
  }
+ const improvements=[['Prompt','Rejected term','Players','Suggested match'],...data.log.flatMap(x=>(x.improvements||[]).map(item=>[x.prompt,item.word,item.n,item.target||'Check manually']))]
  const panel=$('privateReport')
- panel.innerHTML='<h3>Session report</h3><p>Completed rounds only. Accuracy counts distinct credited answers divided by credited plus rejected guesses. Unique means only one player or team found the term. Team scores appear separately.</p>'+table(stats)+table(results)+'<button id=exportStats>Download results CSV</button><button id=exportBank class=mini>Download played bank</button><h3>Question analysis</h3>'+data.log.map((x,i)=>{
+ panel.innerHTML='<h3>Session report</h3><p>Completed rounds only. Accuracy counts distinct credited answers divided by credited plus rejected guesses. Unique means only one player or team found the term. Team scores appear separately.</p>'+table(stats)+table(results)+'<button id=exportStats>Download results CSV</button><button id=exportBank class=mini>Download played bank</button><h3>Answer bank improvements</h3><p>Terms rejected for at least two players in one round, up to 30 per prompt. Verify each suggestion before editing a saved bank.</p>'+(improvements.length>1?table(improvements):'<p>No repeated rejections yet.</p>')+'<h3>Question analysis</h3>'+data.log.map((x,i)=>{
  const r=rounds[i+1]
  return '<details><summary>'+esc(x.prompt)+'</summary>'+(x.skipped?'Skipped':'<p>'+r[3]+' of '+r[4]+' participated · '+r[5]+' correct · '+r[6]+' rejected</p><b>Missed by everyone</b><p>'+esc(r[7]||'None')+'</p><b>Most frequent rejected guesses</b><p>'+esc(r[8]||'None')+'</p>')+'</details>'
  }).join('')
- $('exportStats').onclick=()=>download('Packet-Panic-'+room.code,[...stats,[],...results,[],...rounds,[],...breakdown])
+ $('exportStats').onclick=()=>download('Packet-Panic-'+room.code,[...stats,[],...results,[],...rounds,[],...improvements,[],...breakdown])
  $('exportBank').onclick=()=>download('Played-bank',asRows(data.deck))
  }catch(e){error(e)}
 }
@@ -614,7 +617,7 @@ function hostUpdate(r){
 }
 function ruleText(r){
  const o=r.options
- return (r.teams?r.teams+' teams. One credit per team per answer. ':'')+'Solo '+o.solo+' pts. Shared '+o.pool+(o.split?' pts divided evenly.':' pts each.')+(o.penalty?' Rejected guesses cost '+o.penalty+' pts.':'')+(o.rarity?' Rarity bonus on.':'')+' '+esc(o.mode)+(o.boss?' + Final Boss':'')+'.'+(o.powers.length?' Power-ups on.':'')
+ return (o.tolerance||'Standard')+' spelling. '+(r.challenges?'Challenge rejected guesses before time runs out. ':'')+(r.teams?r.teams+' teams. One credit per team per answer. ':'')+'Solo '+o.solo+' pts. Shared '+o.pool+(o.split?' pts divided evenly.':' pts each.')+(o.penalty?' Rejected guesses cost '+o.penalty+' pts.':'')+(o.rarity?' Rarity bonus on.':'')+' '+esc(o.mode)+(o.boss?' + Final Boss':'')+'.'+(o.powers.length?' Power-ups on.':'')
 }
 function playerPower(r){
  const el=$('powerbar');if(!el)return
@@ -793,7 +796,7 @@ ${r.phase==='paused'?'<h2>Paused · '+Math.ceil(r.left/1000)+'s</h2>':''}
 ${live||review?'<b id=rules>'+esc(r.mode)+' · '+esc(info[r.mode])+'</b>':''}
 ${r.host?controlsUI(r):''}
 ${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
-${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=correction></div><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
+${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=correction></div><details id=appeals hidden><summary>Challenge a rejected answer</summary><small>Send to your teacher before time runs out. Up to 8 per round.</small><div id=appealList></div></details><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
 ${host&&!final&&r.phase!=='paused'?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
 <div class=grid style="margin-top:0;align-items:start"><section><b id=heading></b><div id=medals>${(r.badges||[]).map(x=>'★ '+esc(x)).join(' · ')}</div><div id=scores></div></section>
 ${review?reviewCards(r):''}</div>
@@ -829,6 +832,20 @@ $('guess').classList.add('fly')
 lastFound=JSON.stringify(r.found)
 $('found').innerHTML=r.found.map(x=>'<span>'+esc(x)+'</span>').join('')
 }
+if($('appeals')&&r.eligible){
+ const list=$('appealList'),key=JSON.stringify(r.eligible)
+ if(list.dataset.words!==key){
+  list.dataset.words=key
+  $('appeals').hidden=!r.eligible.length
+  list.replaceChildren()
+  for(const answer of r.eligible.slice().reverse()){
+   const button=document.createElement('button')
+   button.className='mini';button.textContent='Challenge “'+answer+'”'
+   button.onclick=()=>send('challenge',{answer})
+   list.append(button)
+  }
+ }
+}
 if($('feedback')&&r.message){$('feedback').textContent=r.message;cue(r.message==='Packet captured!'?[554,831]:r.message.startsWith('Sent')?[440,440]:[247,165])}
 tick()
 }
@@ -846,7 +863,7 @@ function schedule(){
 }
 async function send(action,data={}){
  if(busy){
- if(action==='guess'&&!backlog.some(q=>q.data.answer===data.answer))backlog.push({action,data,stamp})
+ if(['challenge','guess'].includes(action)&&!backlog.some(q=>q.action===action&&q.data.answer===data.answer))backlog.push({action,data,stamp})
  else if(action!=='poll')queued={action,data,stamp}
  return
  }
