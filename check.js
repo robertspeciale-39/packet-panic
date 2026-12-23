@@ -18,6 +18,21 @@ async function main(){
  await call('create',base,true);await call('library',{},true)
  await call('login',{pin:'0'},true)
  const {auth}=await call('login',{pin:process.env.TEACHER_PIN})
+ {
+ const answers=[['Rocky Mountains','Rockies'],['Everest'],['Great Plains'],['Great Basin'],['DNS'],['Port 443']]
+ const h=await call('create',{auth,seconds:30,review:true,deck:[{prompt:'Test',answers}]})
+ const p=await call('join',{code:h.code,name:'Tester'})
+ await call('next',{code:h.code,id:h.id,round:0,attempt:0})
+ const guess=answer=>call('guess',{code:p.code,id:p.id,round:1,attempt:1,answer})
+ for(const word of [' rocky ','Rockeis','Rockiesx','Rockis','Rockiez']){
+ const r=await guess(word)
+ assert.equal(r.suggestion,'Rocky Mountains');assert.deepEqual(r.found,[])
+ }
+ assert.deepEqual((await guess('Rocky Mountains')).found,['Rocky Mountains'])
+ for(const word of ['Great','DMS','Port 444','Rocky','Rockies'])assert.equal((await guess(word)).suggestion,undefined)
+ assert.equal((await guess('Evrest')).suggestion,'Everest')
+ assert.equal((await call('guess',{code:p.code,id:p.id,round:1,attempt:1,answer:'Evrest',original:true})).message,'Sent for teacher review.')
+ }
  const save=await call('saveBank',{auth,deck,title:'Alpha',subject:'OSi'})
  const bank=save.banks[0]
  await call('deleteBank',{auth,bankId:bank.id,rev:'stale'},true)

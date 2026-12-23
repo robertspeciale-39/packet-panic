@@ -311,7 +311,30 @@ async function create(b,res){
  }
  throw Error('Retry room creation.')
 }
-function submit(r,p,answer){
+// One insertion, deletion, substitution or adjacent swap. Protect short codes and numbers.
+function near(a,b){
+ if(Math.abs(a.length-b.length)>1)return false
+ if(a.length>b.length)return near(b,a)
+ let i=0
+ while(i<a.length&&a[i]===b[i])i++
+ if(a.length<b.length)return a.slice(i)===b.slice(i+1)
+ return a.slice(i+1)===b.slice(i+1)||
+  (a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2))
+}
+function suggest(groups,hits,word){
+ if(word.length<4||!/^\p{L}[\p{L} '-]*$/u.test(word))return
+ let match
+ for(const [i,group] of groups.entries()){
+  if(!group.some(value=>{
+   const term=norm(value)
+   return term.startsWith(word+' ')||(term.length>=4&&!/\d/.test(term)&&near(word,term))
+  }))continue
+  if(match!==undefined)return
+  match=i
+ }
+ if(match!==undefined&&!hits.includes(match))return groups[match][0]
+}
+function submit(r,p,answer,original){
  check(typeof answer==='string'&&answer.length<=60&&norm(answer),'Enter a term.')
  const i=r.deck[r.i].answers.findIndex(a=>a.some(s=>norm(s)===norm(answer)))
  if(i>=0){
@@ -320,6 +343,10 @@ function submit(r,p,answer){
  }
  if(p.miss.includes(norm(answer)))return 'Already submitted.'
  if(p.miss.length>=100)return 'Submission limit reached.'
+ if(original!==true){
+  const suggestion=suggest(r.deck[r.i].answers,p.hits,norm(answer))
+  if(suggestion)return {suggestion}
+ }
  p.miss.push(norm(answer));p.chain=0
  if(!r.review)return 'Outside this answer bank. Try again.'
  let entry=r.pending.find(e=>norm(e.word)===norm(answer))
@@ -344,7 +371,7 @@ module.exports=async(req,res)=>{
  const raw=await (action==='poll'?pollRead(k):get(k));check(raw,'Room missing or expired.')
  const r=JSON.parse(raw),p=r.players.find(x=>x.id===id),host=r.host===id
  check(r.version===3,'Room missing or expired.')
- let dirty=false,message=''
+ let dirty=false,message='',suggestion
  if(action==='join'){
  check(!r.locked,'Lobby locked by the host.')
  check(['lobby','review'].includes(r.phase),'Join in the lobby or between rounds.')
@@ -358,13 +385,15 @@ module.exports=async(req,res)=>{
  if(action==='report'){check(host);return res.json(report(r))}
  if(r.phase==='live'&&Date.now()>=r.end){closeRound(r);dirty=true}
  else if(action==='guess'&&p&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
- message=submit(r,p,b.answer);dirty=!message.startsWith('Already')&&!message.startsWith('Submission limit')
+ const result=submit(r,p,b.answer,b.original)
+ if(result.suggestion){suggestion=result.suggestion;message='Did you mean '+suggestion+'?'}
+ else {message=result;dirty=!message.startsWith('Already')&&!message.startsWith('Submission limit')}
  }else dirty=controls(r,b,p,host)
  }
  if(!dirty||await save(k,raw,JSON.stringify(r))){
  if(dirty&&r.phase==='final')try{await archive(r)}catch{r.notice='Summary could not be saved. Export your session report.'}
  if(dirty&&host&&action==='judge'&&r.phase==='review')try{await learn(r)}catch(e){r.notice=e.message}
- return res.json({...view(r,id),code,id,message})
+ return res.json({...view(r,id),code,id,message,suggestion})
  }
  await new Promise(done=>setTimeout(done,8+Math.random()*Math.min(350,65+t*32)))
  }

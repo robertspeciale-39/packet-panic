@@ -793,7 +793,7 @@ ${r.phase==='paused'?'<h2>Paused · '+Math.ceil(r.left/1000)+'s</h2>':''}
 ${live||review?'<b id=rules>'+esc(r.mode)+' · '+esc(info[r.mode])+'</b>':''}
 ${r.host?controlsUI(r):''}
 ${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
-${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
+${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=correction></div><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
 ${host&&!final&&r.phase!=='paused'?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
 <div class=grid style="margin-top:0;align-items:start"><section><b id=heading></b><div id=medals>${(r.badges||[]).map(x=>'★ '+esc(x)).join(' · ')}</div><div id=scores></div></section>
 ${review?reviewCards(r):''}</div>
@@ -865,6 +865,18 @@ async function send(action,data={}){
  room={code:r.code,id:r.id,round:r.round,attempt:r.attempt};sessionStorage.pp=JSON.stringify(room)
  deadline=Date.now()+r.left-Math.min(400,(Date.now()-start)/2)
  say('');render(r)
+ if(action==='guess'&&$('correction')){
+  const panel=$('correction')
+  panel.replaceChildren()
+  if(r.suggestion){
+   for(const [label,answer,original] of [['Capture '+r.suggestion,r.suggestion,false],['Keep “'+data.answer+'”',data.answer,true]]){
+    const button=document.createElement('button')
+    button.type='button';button.textContent=label
+    button.onclick=()=>{panel.replaceChildren();send('guess',{answer,original})}
+    panel.append(button)
+   }
+  }
+ }
  if(action==='adjust'&&$('privateReport'))$('privateReport').replaceChildren();if(action==='adjust'&&$('reports'))$('reports').open=false; if(action==='guess'&&$('answer')){if($('answer').value===data.answer)$('answer').value='';$('answer').focus()}
  }catch(e){
  failures++
