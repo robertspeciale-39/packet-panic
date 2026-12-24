@@ -1,3 +1,4 @@
+const arena=require('../lib/competition')
 const {randomBytes,randomInt}=require('node:crypto')
 const db=new Map(),url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN
 const key=()=>randomBytes(20).toString('hex'), norm=s=>s.toLowerCase().trim().replace(/\s+/g,' ')
@@ -156,7 +157,7 @@ const powers=['Firewall','Overclock','Packet Sniffer','Redundancy','Zero Day']
 const modes=['Classic','Overclock','Sudden Death','Zero Day','Network Storm','Blackout','Final Boss']
 function settings(o={}){
  const int=(v,a,b,d)=>Number.isInteger(v)&&v>=a&&v<=b?v:d
- return {tolerance:['Strict','Forgiving'].includes(o.tolerance)?o.tolerance:'Standard',solo:int(o.solo,1,1000,150),pool:int(o.pool,0,1000,100),penalty:int(o.penalty,0,100,0),
+ return {...arena.settings(o),tolerance:['Strict','Forgiving'].includes(o.tolerance)?o.tolerance:'Standard',solo:int(o.solo,1,1000,150),pool:int(o.pool,0,1000,100),penalty:int(o.penalty,0,100,0),
  rarity:o.rarity===true,split:o.split!==false,powers:powers.filter(x=>o.powers?.includes(x)),
  mode:[...modes,'Random'].includes(o.mode)?o.mode:'Classic',boss:o.boss===true}
 }
@@ -170,6 +171,7 @@ function start(r,restart=false){
  }
  r.attempt=(r.attempt||0)+1
  r.duration=r.mode==='Sudden Death'?15:r.seconds
+ arena.begin(r,restart)
  r.phase='live';r.end=Date.now()+r.duration*1000;r.pending=[];r.freeze=0;r.gains.fill(0)
  for(const p of r.players)Object.assign(p,{hits:[],gain:0,miss:[],boost:[],chain:0,bonus:0,used:'',hint:'',until:0})
 }
@@ -188,10 +190,10 @@ function hit(r,p,i){
  p.hits.push(i)
  if(p.until>Date.now())p.boost.push(i)
  if(++p.chain===5&&r.options.powers.includes('Redundancy'))p.bonus=50
+ arena.combo(r,p)
 }
 function finish(r){
  if(!['live','judge'].includes(r.phase))return
- r.phase='review';r.pending=[]
  const groups=units(r),q=r.deck[r.i],o=r.options
  const counts=q.answers.map((_,i)=>groups.filter(p=>p.hits.includes(i)).length)
  const multiplier=r.mode==='Final Boss'?3:r.mode==='Overclock'?2:1
@@ -213,32 +215,40 @@ function finish(r){
  if(boost.has(i))pts*=2
  gain+=pts
  })
- gain=gain*multiplier+Math.max(...people.map(p=>p.bonus))-people.reduce((s,p)=>s+p.miss.length*o.penalty,0)
+ gain=(gain*multiplier+arena.extra(r,g,people))*(r.twist==='Double points'?2:1)+Math.max(...people.map(p=>p.bonus))-people.reduce((s,p)=>s+p.miss.length*o.penalty,0)
  if(r.teams){r.points[g.tint]+=gain;r.gains[g.tint]=gain}
  else{g.gain=gain;g.score+=gain}
  }
  for(const p of r.players){
  p.badges=[...new Set([...(p.badges||[]),...(p.hits.some(i=>counts[i]===1)?['Solo signal']:[]),...(p.hits.length>=5?['Packet ace']:[]),...(p.hits.length===counts.length?['Clean sweep']:[])])]
  }
+ arena.settle(r)
+ r.phase='review';r.pending=[]
  r.counts=counts
  const wrong=new Map()
  for(const p of r.players)for(const word of p.miss)wrong.set(word,(wrong.get(word)||0)+1)
- r.log.push({round:r.i+1,prompt:q.prompt,mode:r.mode,
+ r.log.push({round:r.i+1,prompt:q.prompt,mode:roundLabel(r),
  missed:q.answers.filter((_,i)=>!counts[i]).map(a=>a[0]),
  improvements:[...wrong].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([word,n])=>({word,n,target:q.answers[recommend(q,word)]?.[0]})),
  wrong:[...wrong].sort((a,b)=>b[1]-a[1]).slice(0,15),
- entries:r.players.map(p=>({name:p.name,team:squads[p.team]||'',correct:p.hits.length,unique:p.hits.filter(i=>counts[i]===1).length,incorrect:p.miss.length,points:r.teams?null:p.gain}))})
+ entries:r.players.filter(p=>!p.out||p.out===r.i+1).map(p=>({name:p.name,team:squads[p.team]||'',correct:p.hits.length,unique:p.hits.filter(i=>counts[i]===1).length,incorrect:p.miss.length,points:r.teams?null:p.gain}))})
+}
+function roundLabel(r){
+ const o=r.options
+ return [o.format==='Tournament'?'Game '+r.game:o.format!=='Classic'?o.format:null,r.mode,r.twist,r.hp!=null?r.hp+' HP':null].filter(Boolean).join(' · ')
 }
 function controls(r,b,p,host){
  const a=b.action,live=r.phase==='live',paused=r.phase==='paused'
  if(a==='poll')return false
  if(a==='join')return false
  if(b.round!==r.i+1||b.attempt!==r.attempt)return false
- if(a==='power'&&live&&p){power(r,p,b.power);return true}
+ if(a==='power'&&live&&p&&!p.out){power(r,p,b.power);return true}
  if(!host)return false
  if(a==='lock'){r.locked=!!b.locked;return true}
  if(a==='remove'&&['lobby','paused','review'].includes(r.phase)){
  check(r.phase==='lobby'||r.players.length>1,'Keep at least one player.')
+ check(r.phase==='lobby'||r.options.format!=='Head-to-head','Both duelists must stay until the match ends.')
+ check(r.phase==='lobby'||r.players.some(x=>x.name!==b.target&&!x.out),'Keep an active player.')
  r.players=r.players.filter(x=>x.name!==b.target)
  const active=new Set(r.players.map(x=>x.id))
  r.pending=r.pending.map(e=>({...e,by:e.by.filter(x=>active.has(x))})).filter(e=>e.by.length)
@@ -255,18 +265,22 @@ function controls(r,b,p,host){
  if(a==='resume'&&paused){
  const elapsed=Date.now()-r.freeze
  r.end+=elapsed;for(const x of r.players)if(x.until)x.until+=elapsed
- r.phase='live';r.freeze=0;return true
+ r.hillAt=Date.now();r.phase='live';r.freeze=0;return true
  }
  if(a==='restart'&&(live||paused||r.phase==='judge')){start(r,true);return true}
  if(a==='skip'&&(live||paused||r.phase==='judge')){
- r.log.push({round:r.i+1,prompt:r.deck[r.i].prompt,mode:r.mode,skipped:true,missed:[],entries:[],wrong:[]})
+ r.log.push({round:r.i+1,prompt:r.deck[r.i].prompt,mode:roundLabel(r),skipped:true,missed:[],entries:[],wrong:[]})
  r.phase='review';r.pending=[];r.counts=[];r.gains.fill(0);r.freeze=0
  for(const x of r.players){x.hits=[];x.gain=0}
  return true
  }
  if(a==='next'&&['lobby','review'].includes(r.phase)&&r.players.length){
- if(r.i+1===r.deck.length)r.phase='final'
- else start(r)
+ if(r.phase==='lobby'&&['Head-to-head','Elimination'].includes(r.options.format))check(r.players.length>=2,'At least two players are required.')
+ if(r.phase==='review'&&arena.done(r))r.phase='final'
+ else {
+  if(r.i+1===r.deck.length)r.i=-1
+  start(r)
+ }
  return true
  }
  if(a==='end'&&live){closeRound(r);return true}
@@ -288,7 +302,7 @@ function view(r,id){
  check(host||me,'Session expired. Return home.')
  const judging=host&&r.phase==='judge',hidden=r.mode==='Blackout'&&!host&&!show
  const skip=show&&!!r.log.at(-1)?.skipped
- return {host,teams:r.teams,team:squads[me?.team],review:r.review,challenges:r.challenges,badges:me?.badges,
+ return {...arena.snapshot(r,me,show,skip),host,teams:r.teams,team:squads[me?.team],review:r.review,challenges:r.challenges,badges:me?.badges,
  options:r.options,locked:r.locked,mode:r.mode,attempt:r.attempt,skip,hidden,
  notice:host?r.notice:undefined,roster:host?r.players.map(x=>x.name):undefined,
  used:me?.used,hint:me?.hint,boostLeft:Math.max(0,(me?.until||0)-(r.freeze||Date.now())),bonus:me?.bonus,
@@ -296,7 +310,7 @@ function view(r,id){
  pending:judging?r.pending.map(e=>({word:e.word,n:e.by.length,recommended:recommend(q,e.word)})):undefined,
  bank:judging?q.answers.map(a=>a[0]):undefined,
  phase:r.phase,round:r.i+1,total:r.deck.length,prompt:q?.prompt,seconds:r.duration||r.seconds,left:Math.max(0,r.end-(r.freeze||Date.now())),name:me?.name,found:me?.hits.map(i=>q.answers[i][0]),
- players:(r.phase==='lobby'?r.players:units(r)).map(g=>({name:g.name,team:squads[g.team],members:g.members?.map(m=>m.name),icon:g.icon||0,tint:g.tint||0,badges:g.badges||[],n:hidden?null:g.hits.length,score:g.score,gain:g.gain})).sort((a,b)=>b.score-a.score),
+ players:(r.phase==='lobby'?r.players:units(r)).map(g=>({name:g.name,team:squads[g.team],members:g.members?.map(m=>m.name),icon:g.icon||0,tint:g.tint||0,badges:g.badges||[],n:hidden?null:g.hits.length,score:g.score,gain:g.gain,out:g.out,gameScore:r.game?g.score-g.base:undefined,held:r.options.format==='King of the Hill'&&!hidden?Math.floor((g.held||0)/1000):undefined})).sort((a,b)=>Number(!!a.out)-Number(!!b.out)||b.score-a.score),
  results:show&&!skip?q.answers.map(([word],i)=>({word,count:r.counts[i],rank:rank(r.counts[i]),mine:me?.hits.includes(i)})):[]}
 }
 async function create(b,res){
@@ -309,6 +323,7 @@ async function create(b,res){
  const r={version:3,match:key(),options:settings(b.options),teams,points:Array(teams).fill(0),gains:Array(teams).fill(0),
  source:typeof b.source==='string'?b.source:'',remember:!!b.source&&b.remember===true,changes:[],log:[],locked:false,attempt:0,
  challenges:b.challenges===true&&b.review!==true,review:b.review===true,pending:[],host:id,deck,seconds,phase:'lobby',players:[],i:-1,end:0}
+ check(!teams||r.options.format==='Classic','Choose Individual for competition formats.')
  if(await save('pp:'+code,url?null:undefined,JSON.stringify(r)))return res.json({...view(r,id),id,code})
  }
  throw Error('Retry room creation.')
@@ -361,11 +376,14 @@ module.exports=async(req,res)=>{
  const raw=await (action==='poll'?pollRead(k):get(k));check(raw,'Room missing or expired.')
  const r=JSON.parse(raw),p=r.players.find(x=>x.id===id),host=r.host===id
  check(r.version===3,'Room missing or expired.')
+ arena.tick(r)
  let dirty=false,message='',suggestion
  if(action==='join'){
  check(!r.locked,'Lobby locked by the host.')
  check(['lobby','review'].includes(r.phase),'Join in the lobby or between rounds.')
  check(typeof name==='string'&&/^[\p{L}\p{N} _-]{1,18}$/u.test(name)&&name.trim(),'Use a short nickname.')
+ check(r.phase==='lobby'||!['Elimination','Head-to-head','Tournament'].includes(r.options.format),'This competition has already started.')
+ check(r.options.format!=='Head-to-head'||r.players.length<2,'Both duel slots are taken.')
  check(r.players.length<40&&!r.players.some(x=>norm(x.name)===norm(name))&&!r.log.some(l=>l.entries.some(e=>norm(e.name)===norm(name))),'Name taken or room full.')
  const pick=n=>Number.isInteger(n)&&n>=0&&n<6?n:0
  const sizes=r.points.map((_,i)=>r.players.filter(x=>x.team===i).length)
@@ -374,11 +392,11 @@ module.exports=async(req,res)=>{
  check(host||p,'Session expired.')
  if(action==='report'){check(host);return res.json(report(r))}
  if(r.phase==='live'&&Date.now()>=r.end){closeRound(r);dirty=true}
- else if(action==='challenge'&&p&&r.challenges&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
+ else if(action==='challenge'&&p&&!p.out&&r.challenges&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
  check(typeof b.answer==='string'&&p.miss.includes(norm(b.answer)),'Challenge only your own rejected guesses.')
  message=queueReview(r,p,norm(b.answer));dirty=message==='Sent for teacher review.'
  }
- else if(action==='guess'&&p&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
+ else if(action==='guess'&&p&&!p.out&&r.phase==='live'&&b.round===r.i+1&&b.attempt===r.attempt){
  const result=submit(r,p,b.answer,b.original)
  if(result.suggestion){suggestion=result.suggestion;message='Did you mean '+suggestion+'?'}
  else {message=result;dirty=!message.startsWith('Already')&&!message.startsWith('Submission limit')}

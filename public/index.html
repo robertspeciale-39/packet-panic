@@ -133,7 +133,19 @@ textarea{width:100%;background:#070c21;border:1px solid #7566ac;color:white;font
  #collection button:first-child{background:#79ffdf;color:#090922}
  #bankPreview{max-height:44vh;overflow:auto}
  #packControls p{font-size:14px;color:#cbc3fa}
- </style>
+ #arenaLabel{display:block;background:#171336;border-left:4px solid #64ffe2;padding:9px 13px;color:#92ffed;overflow-wrap:anywhere;line-height:1.45;margin:10px 0}
+#wall2K{position:relative;display:grid;grid-template-columns:repeat(20,1fr);gap:3px;padding:6px;background:#0b0b21;overflow:hidden;isolation:isolate}
+#wall2K i{height:clamp(8px,1.6vh,18px);background:linear-gradient(#ff986c,#dc305c);box-shadow:inset 0 -3px #9b2158;transition:transform .55s,opacity .45s}
+#wall2K i.gone{transform:translateY(45px) rotate(45deg);opacity:0}
+#wall2K strong{position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);background:#110e28ef;color:white;padding:3px 12px;white-space:nowrap}
+#wall2K.breached{background:repeating-linear-gradient(120deg,#083339 0 15px,#115552 15px 30px);animation:unlock2K 1s ease-out}
+#wall2K.breached strong{color:#74ffda;letter-spacing:2px;animation:grant2K 1.5s ease-out}
+#wall2K.breached:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#8affdc 50%,transparent 65%);animation:sweep2K 1.1s ease-in-out forwards;transform:translateX(-100%)}
+@keyframes sweep2K{to{transform:translateX(100%)}}
+@keyframes grant2K{from{opacity:0;letter-spacing:8px}to{opacity:1;letter-spacing:2px}}
+@keyframes unlock2K{from{filter:brightness(3);transform:scale(.93)}to{filter:none;transform:none}}
+@media(prefers-reduced-motion:reduce){#wall2K i{transition:none}#wall2K.breached{animation:none}}
+</style>
 <canvas id=stage width=480 height=270 aria-hidden=true></canvas>
 <div id=soundbar><button id=track aria-pressed=false>♫ Music</button><button id=fx aria-pressed=false>◖ Effects</button></div><nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
 <script>
@@ -370,7 +382,15 @@ async function setup(){
  <label>Unmatched answers<select id=moderate><option value=no>Bank only</option><option value=challenge>Student challenges only</option><option value=yes>Teacher review before scoring</option></select></label>
  <label class=check id=learnRow hidden><input type=checkbox id=learn checked>Save approved terms to this saved bank</label>
  <p id=reviewNote hidden>Pause projection to review up to 8 submissions per player and 80 terms per round. Choose Edit or save before hosting to retain approved terms in the library. Approved terms appear in class results.</p></section>
- <section><b>02 • Rules</b><details id=arcade><summary>Classic scoring & arcade options</summary>
+ <section><b>02 • Rules</b><label>Competition<select id=format2K>${Object.keys(formats2K).map(f=>'<option>'+f+'</option>').join('')}</select></label>
+ <small id=formatHelp></small>
+ <label id=seriesRow hidden>Games in tournament<select id=seriesCount><option>2</option><option selected>3</option><option>5</option></select></label>
+ <div id=bossRow hidden><label>Damage per capture<select id=damage><option>50</option><option selected>100</option><option>250</option><option>500</option><option>1000</option></select></label>
+ <small>Try 100 for a class or 500 for a family.</small>
+ <label class=check><input type=checkbox id=repair checked>Rejected guesses restore half a hit</label></div>
+ <label class=check><input type=checkbox id=streaks>Streaks • +75 every three consecutive captures</label>
+ <label class=check><input type=checkbox id=bounty>Hidden bounty • +200 for a secret answer</label>
+ <label class=check><input type=checkbox id=mystery>Mystery rounds • reveal a surprise rule at the start</label><details id=arcade><summary>Classic scoring & arcade options</summary>
  <label>Round type<select id=mode>${ppModes.map(x=>'<option value="'+x+'">'+x+' · '+info[x]+'</option>').join('')}</select></label>
  <label class=check><input type=checkbox id=boss>Final Boss • triple points in the last round</label>
  <div class=fields><label>Solo points<input type=number id=solo min=1 max=1000 value=150></label><label>Shared points<input type=number id=pool min=0 max=1000 value=100></label><label>Wrong answer cost<input type=number min=0 max=100 id=penalty value=0></label>
@@ -408,6 +428,7 @@ async function setup(){
  if(combined.length>40)return say('Over 40 questions. Select fewer banks.')
  edit(combined)
  }
+ $('format2K').onchange=competitionSetup;competitionSetup()
  $('create').onclick=makeRoom
  tab('match');catalogCards();drawBanks();drawHistory();await selectDeck()
  }catch(e){if(e.message.includes('Sign in'))login();error(e)}
@@ -497,13 +518,75 @@ async function selectDeck(part='all'){
  if(b)return load(csv(asRows(b.deck),false))
  try{const response=await fetch('/bank.csv');const data=await response.text();if(req===deckRequest&&$('bankSel').value==='starter')load(data)}catch{if(req===deckRequest)say('Upload a CSV to continue.')}
 }
+const formats2K={
+ Classic:'Individual or team play with your usual scoring.',
+ Tournament:'Play the selected rounds again each game. Total points across all games decide the championship.',
+ 'Head-to-head':'Two players only. Each lightning round lasts up to 15 seconds.',
+ 'King of the Hill':'Hold the most captures alone to earn 10 points per full second. Ties stop the clock.',
+ Elimination:'Lowest round gain drops out. All tied for last spectate unless everyone ties. Last survivor or highest surviving score wins.',
+ 'Breach the Firewall':'One class, 10,000 HP. Every capture deals damage. Unique finds deal 50% more. Finish a round at zero HP to win.'
+}
+const twistHelp={'Double points':'Double round points before penalties and Redundancy','Triple bounty':'Hidden answer worth 600 extra points','Speed burst':'Half time, minimum 8 seconds','Chain reaction':'150 extra points every three consecutive captures'}
+function competitionSetup(){
+ const f=$('format2K').value
+ $('formatHelp').textContent=formats2K[f]
+ $('seriesRow').hidden=f!=='Tournament'
+ $('bossRow').hidden=f!=='Breach the Firewall'
+ $('teams').disabled=f!=='Classic'
+ if(f!=='Classic')$('teams').value='0'
+}
+function competitionOptions(){
+ return {format:$('format2K').value,games:+$('seriesCount').value,damage:+$('damage').value,repair:$('repair').checked,
+  streaks:$('streaks').checked,bounty:$('bounty').checked,mystery:$('mystery').checked}
+}
+function arenaDisplay(r){
+ const o=r.options,f=o.format||'Classic',live=r.phase==='live',lobby=r.phase==='lobby'
+ const items=[]
+ if(f!=='Classic')items.push(f+(r.game?' • Game '+r.game+' of '+o.games:''))
+ if(lobby&&f!=='Classic')items.push(formats2K[f])
+ if(live&&f==='Elimination')items.push(r.players.filter(p=>!p.out).length+' still in')
+ if(lobby&&f==='Tournament')items.push(o.games+' games')
+ if(lobby&&o.mystery)items.push('Mystery rounds enabled')
+ if(r.twist)items.push(r.twist+' • '+twistHelp[r.twist])
+ if(r.bounty)items.push('Bounty revealed • '+r.bounty)
+ else if((r.hasTarget||lobby&&o.bounty)&&r.twist!=='Triple bounty'&&!r.skip)items.push('Hidden bounty • +200')
+ if(o.streaks&&r.twist!=='Chain reaction')items.push('Every 3 in a row • +75')
+ if(live&&(o.streaks||r.twist==='Chain reaction')&&!r.host&&!r.spectator)items.push('Chain '+r.chain+' • bonus +'+r.combo)
+ if(f==='King of the Hill'&&live&&!r.hidden)items.push(r.hill?'Crown • '+r.hill:'Crown open')
+ if(r.spectator)items.push('Eliminated • Spectating')
+ if(r.game&&r.round===r.total&&r.phase==='review'){
+  const best=Math.max(...r.players.map(p=>p.gameScore))
+  items.push('Game leaders • '+r.players.filter(p=>p.gameScore===best).map(p=>p.name).join(' + ')+' • '+best+' pts')
+ }
+ if(r.hp!=null)items.push(o.damage+' damage per hit'+(o.repair?' • misses repair '+o.damage/2:'')+(live?' • provisional until scored':''))
+ const label=$('arenaLabel')
+ if(!label)return
+ label.hidden=!items.length
+ const line=items.join('   /   ')
+ if(label.textContent!==line)label.textContent=line
+ const wall=$('wall2K')
+ if(!wall)return
+ const won=r.hp===0&&['review','final'].includes(r.phase)
+ if(wall.dataset.state===r.hp+'-'+won)return
+ wall.dataset.state=r.hp+'-'+won
+ wall.classList.toggle('breached',won)
+ wall.querySelector('strong').textContent=won?'ACCESS GRANTED':r.hp.toLocaleString()+' / 10,000 HP'
+ const count=Math.ceil(r.hp/100)
+ wall.querySelectorAll('i').forEach((brick,i)=>brick.classList.toggle('gone',(i*37)%100>=count))
+ if(won&&r.phase==='review'){burst=performance.now();cue([330,440,554,660,880,1108,1320])}
+}
+function winner2K(r){
+ if(r.hp!=null)return r.hp===0?'Class victory • Firewall breached':'Firewall held • '+r.hp+' HP remaining'
+ return (r.game?'Championship • ':'')+r.players.filter(p=>!p.out&&p.score===r.players[0].score).map(p=>p.name).join(' + ')+' • '+r.players[0].score+' pts'
+}
+
 function makeRoom(){
  if(!deck)return
  for(const el of document.querySelectorAll('#match input[type=number]'))if(!el.checkValidity()){$('arcade').open=true;el.reportValidity();return}
  let d=deck.slice(),n=+$('rounds').value
  if(!$('order').selectedIndex)for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
  send('create',{seconds:+$('time').value,deck:d.slice(0,n),teams:+$('teams').value,challenges:$('moderate').value==='challenge',review:$('moderate').value==='yes',
- source:currentBank()?.id,remember:$('learn').checked,options:{tolerance:$('tolerance').value,mode:$('mode').value,boss:$('boss').checked,solo:+$('solo').value,pool:+$('pool').value,split:$('split').value==='yes',penalty:+$('penalty').value,rarity:$('rarity').checked,powers:Array.from(document.querySelectorAll('[name=perk]:checked'),el=>el.value)}})
+ source:currentBank()?.id,remember:$('learn').checked,options:{...competitionOptions(),tolerance:$('tolerance').value,mode:$('mode').value,boss:$('boss').checked,solo:+$('solo').value,pool:+$('pool').value,split:$('split').value==='yes',penalty:+$('penalty').value,rarity:$('rarity').checked,powers:Array.from(document.querySelectorAll('[name=perk]:checked'),el=>el.value)}})
 }
 function drawBanks(){
  $('bankSel').innerHTML='<option value=starter>Starter • Cybersecurity</option><option value=custom disabled>Uploaded CSV</option><optgroup label="Rapid Fire • Built in">'+catalog.map((p,i)=>'<option value="built-'+i+'">'+esc(p.title)+'</option>').join('')+'</optgroup><optgroup label="My saved banks">'+banks.map(b=>'<option value="'+b.id+'">'+esc(b.subject)+' • '+esc(b.title)+'</option>').join('')+'</optgroup>'
@@ -776,8 +859,8 @@ latest=r;let key=r.code+r.phase+r.round+'-'+r.attempt
 if(key!==stamp){
 warned=0
 if(live)cue([330,494,660])
-if(review&&!r.skip){const best=Math.min(...r.results.map(x=>x.count||Infinity));cue(best===1?[523,659,784,1046]:best<=3?[392,494,659]:best<=5?[330,494]:best<=9?[330,392]:[247,330])}
-if(final)cue([330,415,494,660,494,660,831,988,1318])
+if(review&&!r.skip&&r.hp!==0){const best=Math.min(...r.results.map(x=>x.count||Infinity));cue(best===1?[523,659,784,1046]:best<=3?[392,494,659]:best<=5?[330,494]:best<=9?[330,392]:[247,330])}
+if(final&&r.hp==null)cue([330,415,494,660,494,660,831,988,1318])
 if(!host&&(review||final)){
  const level=r.badges?.includes('Packet ace')?2:r.badges?.includes('Solo signal')?1:0
  if(level>Number(localStorage.ppUnlock||0))localStorage.ppUnlock=level
@@ -794,10 +877,12 @@ app.innerHTML=`<b id=scene>${({paused:'Match paused',judge:'Review desk',lobby:'
 ${lobby?`<section style="display:flow-root">${host?qr(location.origin+'/' +'?room='+r.code):''}<b>Join at ${esc(location.host)}</b><div class=code>${r.code}</div><p>${host?'Project this code. Start when everyone is in.':'You’re in! Wait for the host to start.'}</p>Type one term at a time. ${ruleText(r)}</section>`:final?'<b>Mission complete</b><h2 id=winner></h2>':`<h2>${esc(r.prompt)}</h2>`}
 ${r.phase==='paused'?'<h2>Paused · '+Math.ceil(r.left/1000)+'s</h2>':''}
 ${live||review?'<b id=rules>'+esc(r.mode)+' · '+esc(info[r.mode])+'</b>':''}
+<div id=arenaLabel hidden></div>
+${r.hp!=null?'<div id=wall2K><strong></strong>'+'<i></i>'.repeat(100)+'</div>':''}
 ${r.host?controlsUI(r):''}
 ${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
-${host?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=correction></div><details id=appeals hidden><summary>Challenge a rejected answer</summary><small>Send to your teacher before time runs out. Up to 8 per round.</small><div id=appealList></div></details><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
-${host&&!final&&r.phase!=='paused'?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.round===r.total?'Show winners':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
+${host||r.spectator?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=correction></div><details id=appeals hidden><summary>Challenge a rejected answer</summary><small>Send to your teacher before time runs out. Up to 8 per round.</small><div id=appealList></div></details><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
+${host&&!final&&r.phase!=='paused'?`<button id=advance class=alt>${live?'End round early':lobby?'Start game':r.done?'Show results':r.round===r.total?'Next game →':'Next round →'}</button>`:review?'<p>Waiting for the host…</p>':''}
 <div class=grid style="margin-top:0;align-items:start"><section><b id=heading></b><div id=medals>${(r.badges||[]).map(x=>'★ '+esc(x)).join(' · ')}</div><div id=scores></div></section>
 ${review?reviewCards(r):''}</div>
 ${final?'<button onclick="sessionStorage.removeItem(\'pp\');location.href=\'/\'">Play again</button>':''}`
@@ -811,16 +896,17 @@ if(phase==='judge'){
 if($('advance'))$('advance').onclick=()=>send(live?'end':'next')
 if($('guess')){$('guess').onsubmit=e=>{e.preventDefault();send('guess',{answer:$('answer').value})};$('answer').focus()}
 }
+arenaDisplay(r)
 if(host)hostUpdate(r);else if(live)playerPower(r)
 if(phase==='judge')return
-if($('advance'))$('advance').disabled=!r.players.length
-if(final)$('winner').textContent=r.players.filter(x=>x.score===r.players[0].score).map(x=>x.name).join(' + ')+' • '+r.players[0].score+' pts'
-$('heading').textContent=lobby?'Connected • '+r.players.length+'/40':live?'Packets captured':'Leaderboard'
+if($('advance'))$('advance').disabled=!r.players.length||(lobby&&['Elimination','Head-to-head'].includes(r.options.format)&&r.players.length<2)
+if(final)$('winner').textContent=winner2K(r)
+$('heading').textContent=lobby?'Connected • '+r.players.length+(r.options.format==='Head-to-head'?'/2':'/40'):live?'Packets captured':'Leaderboard'
 const scoreKey=JSON.stringify(r.players)
 if(lastScores!==scoreKey){
 const previous=lastScores?JSON.parse(lastScores):[]
 if(live&&previous.length&&r.players.some(p=>p.n>previous.find(x=>x.name===p.name)?.n))burst=performance.now()
-$('scores').innerHTML=r.players.map((p,i)=>`<div class="row ${previous[i]?.name!==p.name||previous[i]?.n!==p.n?'up':''}" style="padding:9px 0;border-bottom:1px solid #403d60"><div class=identity style="color:${hues[p.tint]||hues[0]}">${sprite(p.icon,p.tint)}${esc(p.name)}${p.team?' • '+esc(p.team):''}<small>${esc((p.members||p.badges||[]).join(' · '))}</small></div><strong>${lobby?'Ready':live?r.hidden?'Hidden':p.n:(review?(p.gain>=0?'+':'')+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
+$('scores').innerHTML=r.players.map((p,i)=>`<div class="row ${previous[i]?.name!==p.name||previous[i]?.n!==p.n?'up':''}" style="padding:9px 0;border-bottom:1px solid #403d60"><div class=identity style="color:${hues[p.tint]||hues[0]}">${sprite(p.icon,p.tint)}${esc(p.name)}${p.out?' • OUT':p.gameScore!=null?' • Game '+p.gameScore+' pts':p.held!=null?' • '+p.held+'s on hill':''}${p.team?' • '+esc(p.team):''}<small>${esc((p.members||p.badges||[]).join(' · '))}</small></div><strong>${lobby?'Ready':live?r.hidden?'Hidden':p.n:(review?(p.gain>=0?'+':'')+p.gain+' / ':'')+p.score+' pts'}</strong></div>`).join('')
 lastScores=scoreKey
 }
 if($('found')&&lastFound!==JSON.stringify(r.found)){

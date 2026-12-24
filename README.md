@@ -38,6 +38,26 @@ For family game night, choose **Family Geography** under Match. Select a 10-ques
 
 Run `node check-banks.js` in a local checkout to check CSV round trips, accepted spellings, aliases and scores for every built-in round.
 
+## Phase 2K • Classroom competition
+
+In **02 • Rules**, select a competition. Classic stays selected by default. You can add any of the three bonus rules independently. Competition formats use individual devices and disable the team selector. Classic supports teams, including all three bonus rules.
+
+| Competition | How to play |
+| --- | --- |
+| Tournament | Play 2, 3 or 5 games in the same room. Each game repeats your selected rounds in order. Review shows game points and the running championship total. Highest total wins. |
+| Head-to-head | Exactly two players race for up to 15 seconds per prompt. Use one prompt for a quick duel. |
+| King of the Hill | The sole leader by captures gets 10 extra points per full second held during each round. Ties and pauses stop accrual. Review decisions do not change time already held. |
+| Elimination | Everyone tied for lowest round gain becomes a spectator unless everyone ties. The last survivor wins, or the top scoring survivors share the win when prompts run out. |
+| Breach the Firewall | The entire room attacks a shared wall with 10,000 HP. Each credited answer deals your selected damage and unique finds deal 50% more. Optional repairs restore half a hit per rejected guess. Health is provisional until scoring because shared answers and teacher decisions can change it. Finish a round at zero HP to win. |
+
+For a first cooperative game try five prompts with 100 damage per capture in class or 500 at home. Increase damage for smaller groups. Damage carries across rounds. Restart and skip discard the current attempt. End the round early if you want to lock in a breach before time expires. Arcade points and power-ups affect individual scores separately from wall damage.
+
+- **Streaks** give 75 extra points every three consecutive captures within a round. Rejections break the chain. Teams use the highest individual streak bonus.
+- **Hidden bounty** awards 200 extra points once per player or team that found the secret answer. Review reveals the term.
+- **Mystery rounds** draw a different surprise each round. Double points doubles the round score before Redundancy and penalties. Triple bounty gives a 600-point target. Speed burst halves the timer with an eight-second minimum. Chain reaction gives 150 points per three captures. These rules replace the corresponding normal bonuses for that round. Restart keeps the same surprise and target.
+
+Tournament, duel and elimination rosters close at the first start. The host can pause, review challenges and export the session as usual. Run `node check-competition.js` alongside `node check.js` and `node check-banks.js` to test locally.
+
 ## Phase 2J • Grading and challenges
 
 Choose **Spelling tolerance** before hosting. Exact answers and saved aliases always take priority.
