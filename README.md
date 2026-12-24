@@ -38,6 +38,12 @@ For family game night, choose **Family Geography** under Match. Select a 10-ques
 
 Run `node check-banks.js` in a local checkout to check CSV round trips, accepted spellings, aliases and scores for every built-in round.
 
+## Matrix Takeover • Victory animation
+
+Sign in as a teacher and choose **Match → Preview Victory Animation**. The eight-second preview requires no room or players. Fullscreen, Sound, Replay and Skip are local controls. The preview holds the final frame until you close it. To hear the automatic celebration, enable Effects on your device before the breach.
+
+When the scored firewall reaches zero, the server schedules a shared start for the class. Devices that receive the event late catch up to the current frame. Network and browser delays can affect timing. The celebration returns to results automatically and plays only once per breach per tab. **Replay victory** on the review or final screen plays it again on that device. Reduced motion settings soften the animation.
+
 ## Phase 2K • Classroom competition
 
 In **02 • Rules**, select a competition. Classic stays selected by default. You can add any of the three bonus rules independently. Competition formats use individual devices and disable the team selector. Classic supports teams, including all three bonus rules.

@@ -223,6 +223,7 @@ function finish(r){
  p.badges=[...new Set([...(p.badges||[]),...(p.hits.some(i=>counts[i]===1)?['Solo signal']:[]),...(p.hits.length>=5?['Packet ace']:[]),...(p.hits.length===counts.length?['Clean sweep']:[])])]
  }
  arena.settle(r)
+ if(r.hp===0)r.victoryAt=Date.now()+1400
  r.phase='review';r.pending=[]
  r.counts=counts
  const wrong=new Map()
@@ -302,7 +303,7 @@ function view(r,id){
  check(host||me,'Session expired. Return home.')
  const judging=host&&r.phase==='judge',hidden=r.mode==='Blackout'&&!host&&!show
  const skip=show&&!!r.log.at(-1)?.skipped
- return {...arena.snapshot(r,me,show,skip),host,teams:r.teams,team:squads[me?.team],review:r.review,challenges:r.challenges,badges:me?.badges,
+ return {...arena.snapshot(r,me,show,skip),victory:r.victoryAt?{at:r.victoryAt,elapsed:Date.now()-r.victoryAt}:undefined,host,teams:r.teams,team:squads[me?.team],review:r.review,challenges:r.challenges,badges:me?.badges,
  options:r.options,locked:r.locked,mode:r.mode,attempt:r.attempt,skip,hidden,
  notice:host?r.notice:undefined,roster:host?r.players.map(x=>x.name):undefined,
  used:me?.used,hint:me?.hint,boostLeft:Math.max(0,(me?.until||0)-(r.freeze||Date.now())),bonus:me?.bonus,

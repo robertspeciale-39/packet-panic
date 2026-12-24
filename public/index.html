@@ -145,9 +145,19 @@ textarea{width:100%;background:#070c21;border:1px solid #7566ac;color:white;font
 @keyframes grant2K{from{opacity:0;letter-spacing:8px}to{opacity:1;letter-spacing:2px}}
 @keyframes unlock2K{from{filter:brightness(3);transform:scale(.93)}to{filter:none;transform:none}}
 @media(prefers-reduced-motion:reduce){#wall2K i{transition:none}#wall2K.breached{animation:none}}
+#takeover{position:fixed;inset:0;margin:auto;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border:0;padding:0;overflow:hidden;background:#010604;color:#9effbf}
+#takeover::backdrop{background:#010604}
+#takeover[open]{display:grid;place-items:center;grid-template-rows:1fr auto 24px}
+#takeover canvas{position:static;display:block;width:min(100vw,calc((100dvh - 105px)*1.77778));height:auto;aspect-ratio:16/9;max-width:100%;opacity:1;z-index:auto}
+.takeControls{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:0 6px}
+.takeControls button{margin:0;width:auto;background:#062116;box-shadow:none;border:1px solid #208b57;color:#acffcf;padding:9px 12px;font:700 14px "Chakra Petch",sans-serif}
+.takeControls button:is(:hover,:focus-visible){background:#19613b;color:white;outline:2px solid #acffcf}
+.takeStatus{font:12px monospace}
+@media(max-width:520px){.takeControls{display:grid;grid-template-columns:1fr 1fr;width:min(92vw,360px)}.takeControls button{font-size:12px;padding:9px 7px}}
 </style>
 <canvas id=stage width=480 height=270 aria-hidden=true></canvas>
 <div id=soundbar><button id=track aria-pressed=false>♫ Music</button><button id=fx aria-pressed=false>◖ Effects</button></div><nav><b>▰▰ Packet Panic</b><a href="/" id=home>Home</a></nav><main><div id=app></div><div id=msg role=status></div></main>
+<script src="/victory.js"></script>
 <script>
 const $=id=>document.getElementById(id), app=$('app'), say=s=>$('msg').textContent=s, esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 let room=JSON.parse(sessionStorage.pp||'null'),deck,stamp='',deadline=0,busy=false,queued=false
@@ -362,7 +372,7 @@ async function setup(){
  const data=await api('library');banks=data.banks;historyRows=data.history;catalog=data.catalog||[]
  app.innerHTML=`<div class=row><b>Teacher console</b><button class="mini" id=logout>Sign out</button></div>
  <div class="tabs"><button data-tab="match">Match</button><button data-tab="library">Banks</button><button data-tab="history">History</button></div>
- <div id=match><section><b>01 • Question bank</b><h2>Build your match</h2>
+ <div id=match><button type=button class=alt onclick="takeover.preview()">▶ Preview Victory Animation</button><section><b>01 • Question bank</b><h2>Build your match</h2>
  <label>Choose a bank<select id=bankSel></select></label>
  <div id=packControls hidden><label>Practice set<select id=sectionSel></select></label>
  <details id=outline><summary>Preview prompts & answers</summary><div id=bankPreview></div></details>
@@ -573,7 +583,7 @@ function arenaDisplay(r){
  wall.querySelector('strong').textContent=won?'ACCESS GRANTED':r.hp.toLocaleString()+' / 10,000 HP'
  const count=Math.ceil(r.hp/100)
  wall.querySelectorAll('i').forEach((brick,i)=>brick.classList.toggle('gone',(i*37)%100>=count))
- if(won&&r.phase==='review'){burst=performance.now();cue([330,440,554,660,880,1108,1320])}
+ if(won&&r.phase==='review')burst=performance.now()
 }
 function winner2K(r){
  if(r.hp!=null)return r.hp===0?'Class victory • Firewall breached':'Firewall held • '+r.hp+' HP remaining'
@@ -879,6 +889,7 @@ ${r.phase==='paused'?'<h2>Paused · '+Math.ceil(r.left/1000)+'s</h2>':''}
 ${live||review?'<b id=rules>'+esc(r.mode)+' · '+esc(info[r.mode])+'</b>':''}
 <div id=arenaLabel hidden></div>
 ${r.hp!=null?'<div id=wall2K><strong></strong>'+'<i></i>'.repeat(100)+'</div>':''}
+${r.hp===0&&(review||final)?'<button class=alt onclick="takeover.preview()">↻ Replay victory</button>':''}
 ${r.host?controlsUI(r):''}
 ${live?`<div class=row><b>Capture as many as you can</b><strong id=clock></strong></div><progress id=bar max=${r.seconds}></progress>
 ${host||r.spectator?'':`<form id=guess><input id=answer aria-label="Answer" required maxlength=60 autocomplete=off placeholder="Type an answer…" autocapitalize=off><button>Capture ↵</button></form><div role=status id=feedback></div><div id=correction></div><details id=appeals hidden><summary>Challenge a rejected answer</summary><small>Send to your teacher before time runs out. Up to 8 per round.</small><div id=appealList></div></details><div id=powerbar></div><small id=boost></small><div id=found></div>`}`:''}
@@ -897,6 +908,7 @@ if($('advance'))$('advance').onclick=()=>send(live?'end':'next')
 if($('guess')){$('guess').onsubmit=e=>{e.preventDefault();send('guess',{answer:$('answer').value})};$('answer').focus()}
 }
 arenaDisplay(r)
+takeover.sync(r)
 if(host)hostUpdate(r);else if(live)playerPower(r)
 if(phase==='judge')return
 if($('advance'))$('advance').disabled=!r.players.length||(lobby&&['Elimination','Head-to-head'].includes(r.options.format)&&r.players.length<2)
@@ -943,6 +955,7 @@ function schedule(){
  if(expired||!room||phase==='final'||document.hidden)return
  // Check more frequently on the projector. Students sync immediately on each answer.
  let delay=hostView?2200:phase==='live'?4100:phase==='paused'?1500:phase==='lobby'||phase==='review'?2000:3500
+ if(latest?.hp!=null&&['live','judge'].includes(phase))delay=Math.min(delay,1100)
  if(phase==='live')delay=Math.min(delay,Math.max(350,deadline-Date.now()+100))
  if(failures)delay=Math.min(18000,1000*2**failures)
  timer=setTimeout(()=>send('poll'),delay+Math.random()*220)
@@ -967,6 +980,7 @@ async function send(action,data={}){
  failures=0;hostView=r.host
  room={code:r.code,id:r.id,round:r.round,attempt:r.attempt};sessionStorage.pp=JSON.stringify(room)
  deadline=Date.now()+r.left-Math.min(400,(Date.now()-start)/2)
+ if(r.victory)r.victory.elapsed+=Math.min(400,(Date.now()-start)/2)
  say('');render(r)
  if(action==='guess'&&$('correction')){
   const panel=$('correction')
